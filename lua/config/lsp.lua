@@ -5,6 +5,8 @@ local nproc = vim.fn.systemlist("nproc")[1]
 local ensure_installed_servers = {
 	"clangd",
 	"lua_ls",
+	"basedpyright",
+	"ruff",
 }
 
 local server_opts = {
@@ -46,9 +48,32 @@ local server_opts = {
 		},
 	},
 
-	["pylsp"] = {
-		cmd = { "pylsp" },
-		filetypes = { "python" }
+	["basedpyright"] = {
+		filetypes = { "python" },
+
+		root_dir = require("lspconfig.util").root_pattern(
+			"pyproject.toml",
+			"pyrightconfig.json",
+			".git"
+		),
+
+		settings = {
+			basedpyright = {
+				analysis = {
+					typeCheckingMode = "basic",
+					autoSearchPaths = true,
+					useLibraryCodeForTypes = true,
+				},
+			},
+		},
+	},
+
+	["ruff"] = {
+		filetypes = { "python" },
+	},
+
+	["asm_lsp"] = {
+		filetypes = { "asm" },
 	},
 
 }

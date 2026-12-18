@@ -13,6 +13,13 @@ vim.opt.rtp:prepend(lazypath)
 
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ' '
+vim.opt.termguicolors = true
+
+vim.filetype.add({
+  extension = {
+    S = "asm",
+  },
+})
 
 require('lazy').setup("plugins")
 
@@ -27,3 +34,6 @@ require("autocmds")
 
 -- Set favorite colorscheme
 require("colorscheme")
+
+-- Load my own Systems Environment
+require("systems")

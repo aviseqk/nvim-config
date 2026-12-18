@@ -10,3 +10,4 @@ opt.signcolumn = "yes:1"
 opt.splitbelow = true
 opt.splitright = true
 opt.splitkeep = "screen"
+opt.termguicolors = true

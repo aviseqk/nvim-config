@@ -1,11 +1,22 @@
-require("nvim-treesitter.install").prefer_git = true
-
-require"nvim-treesitter.configs".setup {
+require"nvim-treesitter.config".setup ({
     ensure_installed = {
-        "c", "cpp", "lua", "vim", "vimdoc", "dockerfile", "bash",
+        -- Systems / Firmware / Kernel
+        "c",
+        "cpp",
+        "asm",
+        "make",
+        "bash",
+        "devicetree",
+        "kconfig",
+        "linkerscript",
+
+        -- Neovim / config
+        "lua", "vim", "vimdoc",
+
+        -- General
+        "dockerfile", "yaml", "markdown", "markdown_inline"
 --	"cmake", "html",
---	"javascript", "json", "lua",
---	"yaml", "markdown"
+--	"javascript", "json",
     }, -- one of "all", "maintained" (parsers with maintainers), or a list of languages
     ignore_install = {}, -- List of parsers to ignore installing
     highlight = {
@@ -41,9 +52,4 @@ require"nvim-treesitter.configs".setup {
             }
         }
     },
-    rainbow = {
-        enable = true,
-        extended_mode = true, -- Highlight also non-parentheses delimiters, boolean or table: lang -> boolean
-        max_file_lines = 2000 -- Do not enable for files with more than specified lines
-    }
-}
+})

@@ -63,12 +63,22 @@ return {
 
 	{
 		"nvim-treesitter/nvim-treesitter",
-		event = { "VeryLazy", "BufReadPost", "BufNewFile", "BufWritePre" },
+		--event = { "VeryLazy", "BufReadPost", "BufNewFile", "BufWritePre" },
 		build = ":TSUpdate",
 		dependencies = {
 			"nvim-treesitter/nvim-treesitter-textobjects",
 		},
 		config = function() require("config.treesitter") end,
+	},
+
+	{
+		"MeanderingProgrammer/render-markdown.nvim",
+		ft = { "markdown" },
+		dependencies = {
+		"nvim-treesitter/nvim-treesitter",
+		"nvim-tree/nvim-web-devicons",
+		},
+		opts = {},
 	},
 
 	{
@@ -151,19 +161,13 @@ return {
 		config = function() require("config.mini-indentscope") end,
 	},
 
-	{
-		"lukoshkin/highlight-whitespace",
-		opts = {
-			tws = "\\s\\+$",
-			clear_on_bufleave = false,
-			palette = {
-				other = {
-					tws = 'gray',
-					['        '] = 'gray',
-					[' \\t'] = 'gray',
-				},
-			},
+		{
+		"folke/todo-comments.nvim",
+		event = { "BufReadPost", "BufNewFile" },
+		dependencies = {
+			"nvim-lua/plenary.nvim",
 		},
+		config = function() require("config.todo-comments") end,
 	},
 
 	{
@@ -197,6 +201,12 @@ return {
 	{
 		"j-hui/fidget.nvim",
 		config = true,
+	},
+	{
+		"nvimdev/dashboard-nvim",
+		event = 'VimEnter',
+		dependencies = { "nvim-tree/nvim-web-devicons" },
+		config = function() require("config.dashboard") end,
 	},
 	{ "tpope/vim-sleuth" },
 
