@@ -1,6 +1,8 @@
+-- Bootstrap lazy.nvim
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-if not vim.loop.fs_stat(lazypath) then
-  vim.fn.system({
+
+if not vim.uv.fs_stat(lazypath) then
+  local output = vim.fn.system({
     "git",
     "clone",
     "--filter=blob:none",
@@ -8,32 +10,37 @@ if not vim.loop.fs_stat(lazypath) then
     "--branch=stable", -- latest stable release
     lazypath,
   })
+
+  if vim.v.shell_error ~= 0 then
+    vim.fn.delete(lazypath, "rf")
+    error("Failed to clone lazy.nvim:\n" .. output)
+  end
 end
+
 vim.opt.rtp:prepend(lazypath)
 
+-- Global leader keys
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ' '
-vim.opt.termguicolors = true
 
+-- Core Neovim configuration (non-plugin related configs)
+require("options")
+
+-- Custom filetype detection
 vim.filetype.add({
   extension = {
     S = "asm",
   },
 })
 
-require('lazy').setup("plugins")
-
 -- Vim mappings, see lua/config/which.lua for more mappings
 require("mappings")
-
--- All non plugin related (vim) options
-require("options")
 
 -- Vim autocommands/autogroups
 require("autocmds")
 
+-- Initialize the plugin manager
+require('lazy').setup("plugins")
+
 -- Set favorite colorscheme
 require("colorscheme")
-
--- Load my own Systems Environment
-require("systems")
