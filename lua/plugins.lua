@@ -79,14 +79,38 @@ return {
 		config = function() require("config.lualine") end,
 	},
 
+	-- Tree-sitter parser and query management
 	{
 		"nvim-treesitter/nvim-treesitter",
-		--event = { "VeryLazy", "BufReadPost", "BufNewFile", "BufWritePre" },
+		lazy = false,
 		build = ":TSUpdate",
+		config = function()
+			require("config.treesitter")
+		end,
+	},
+
+	-- Syntax-aware text objects
+	{
+		"nvim-treesitter/nvim-treesitter-textobjects",
+		branch = "main",
 		dependencies = {
-			"nvim-treesitter/nvim-treesitter-textobjects",
+			"nvim-treesitter/nvim-treesitter",
 		},
-		config = function() require("config.treesitter") end,
+		keys = {
+			{ "af", mode = { "x", "o" }, desc = "Select around function" },
+			{ "if", mode = { "x", "o" }, desc = "Select inside function" },
+			{ "ac", mode = { "x", "o" }, desc = "Select around class" },
+			{ "ic", mode = { "x", "o" }, desc = "Select inside class" },
+			{ "al", mode = { "x", "o" }, desc = "Select around loop" },
+			{ "il", mode = { "x", "o" }, desc = "Select inside loop" },
+			{ "ab", mode = { "x", "o" }, desc = "Select around block" },
+			{ "ib", mode = { "x", "o" }, desc = "Select inside block" },
+			{ "ar", mode = { "x", "o" }, desc = "Select around parameter" },
+			{ "ir", mode = { "x", "o" }, desc = "Select inside parameter" },
+		},
+		config = function()
+			require("config.treesitter-textobjects")
+		end,
 	},
 
 	{
