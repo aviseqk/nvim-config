@@ -53,7 +53,6 @@ return {
 		"nvim-telescope/telescope.nvim",
 		event = "VeryLazy",
 		dependencies = {
-			{ "nvim-lua/popup.nvim" },
 			{ "nvim-lua/plenary.nvim" },
 			{ 'nvim-telescope/telescope-fzf-native.nvim', build = 'make', },
 		},
@@ -262,10 +261,7 @@ return {
 	{
 		"jmacadie/telescope-hierarchy.nvim",
 		dependencies = {
-			{
-				"nvim-telescope/telescope.nvim",
-				dependencies = { "nvim-lua/plenary.nvim" },
-			},
+			"nvim-telescope/telescope.nvim",
 		},
 		keys = {
 			{
@@ -279,15 +275,8 @@ return {
 				desc = "LSP: [S]earch [O]utgoing Calls",
 			},
 		},
-		opts = {
-			extensions = {
-				hierarchy = { },
-			},
-		},
-		config = function(_, opts)
-			require("telescope").setup(opts)
+		config = function()
 			require("telescope").load_extension("hierarchy")
 		end,
 	},
 }
-
