@@ -19,14 +19,32 @@ return {
 	{ "rcarriga/nvim-notify", },
 
 	{
+		"mason-org/mason.nvim",
+		opts = {
+			ui = {
+				border = "rounded",
+				icons = {
+					package_installed = "◍",
+					package_pending = "◍",
+					package_uninstalled = "◍",
+				},
+			},
+			log_level = vim.log.levels.INFO,
+			max_concurrent_installers = 4,
+		},
+	},
+
+	{
 		"neovim/nvim-lspconfig",
-		cmd = "Mason",
-		event = { "BufReadPost", "BufNewFile", "BufWritePre" },
+		event = { "BufReadPre", "BufNewFile" },
 		dependencies = {
-			"nvim-treesitter/nvim-treesitter",
-			"hrsh7th/nvim-cmp",
-			"williamboman/mason.nvim",
-			"williamboman/mason-lspconfig.nvim",
+			"hrsh7th/cmp-nvim-lsp",
+			{
+				"mason-org/mason-lspconfig.nvim",
+				dependencies = {
+					"mason-org/mason.nvim",
+				},
+			},
 		},
 		config = function() require("config.lsp") end,
 	},
