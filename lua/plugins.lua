@@ -60,13 +60,16 @@ return {
 	},
 
 	{
-		"kyazdani42/nvim-tree.lua",
+		"nvim-tree/nvim-tree.lua",
 		cmd = "NvimTreeToggle",
 		keys = {
-			{ "tt", "<cmd>NvimTreeToggle<CR>", desc = "Toggle NvimTree" },
+			{
+				"tt",
+				"<cmd>NvimTreeToggle<CR>",
+				desc = "NvimTree: Toggle file explorer" },
 		},
 		dependencies = {
-			"kyazdani42/nvim-web-devicons", -- optional, for file icon
+			"nvim-tree/nvim-web-devicons", -- optional, for file icon
 		},
 		config = function() require("config.nvim-tree") end,
 	},
@@ -74,7 +77,7 @@ return {
 	{
 		"nvim-lualine/lualine.nvim",
 		event = "VimEnter",
-		dependencies = { "kyazdani42/nvim-web-devicons" },
+		dependencies = { "nvim-tree/nvim-web-devicons" },
 		config = function() require("config.lualine") end,
 	},
 
@@ -177,9 +180,18 @@ return {
 	{
 		"yorickpeterse/nvim-window",
 		keys = {
-			{ "<leader>w", "<cmd>lua require('nvim-window').pick()<CR>", desc = "nvim-window Selection" },
+			{
+				"<leader>w",
+				function()
+					require("nvim-window").pick()
+				end,
+				desc = "nvim-window: Select window",
+			},
 		},
-		config = function() require("config.nvim-window") end,
+
+		config = function()
+			require("config.nvim-window")
+		end,
 	},
 
 	{ "tpope/vim-unimpaired" },
@@ -243,6 +255,9 @@ return {
 	{
 		"ThePrimeagen/harpoon",
 		branch = "harpoon2",
+		dependencies = {
+			"nvim-lua/plenary.nvim",
+		},
 		config = function() require("config.harpoon") end,
 	},
 

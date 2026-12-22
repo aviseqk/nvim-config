@@ -1,11 +1,174 @@
 local function on_attach(bufnr)
-  local api = require('nvim-tree.api')
+	local api = require('nvim-tree.api')
 
-  local function opts(desc)
-    return { desc = 'nvim-tree: ' .. desc, buffer = bufnr, noremap = true, silent = true, nowait = true }
-  end
+	-- Register NvimTree's documented default mappings
+	api.map.on_attach.default(bufnr)
 
+	-- Additional mapping: close the current directory and navigate upward
+	vim.keymap.set("n", "<S-CR>", api.node.navigate.parent_close, {
+		buffer = bufnr,
+		noremap = true,
+		silent = true,
+		nowait = true,
+		desc = "NvimTree: Close directory",
+	})
 
+end
+
+local function opts(desc)
+	return { desc = 'nvim-tree: ' .. desc, buffer = bufnr, noremap = true, silent = true, nowait = true }
+end
+
+require("nvim-tree").setup({
+	on_attach = on_attach,
+
+	-- netrw is also disabled early in init.lua
+	disable_netrw = true,
+
+	hijack_cursor = true,
+
+	-- Project root synchronization
+	sync_root_with_cwd = true,
+	respect_buf_cwd = true,
+
+	tab = {
+		sync = {
+			open = true,
+		},
+	},
+
+	-- Keep the tree aligned with currently focused file
+	update_focused_file = {
+		enable = true,
+
+		update_root = {
+			enable = true,
+			ignore_list = {
+				".git",
+				"node_modules",
+				".cache"
+			},
+		},
+	},
+
+	-- lsp diagnostics in the tree signcolumn
+	diagnostics = {
+		enable = true,
+
+		icons = {
+			hint = "",
+			info = "",
+			warning = "",
+			error = ""
+		},
+	},
+
+	-- Filesystem trash
+	trash = {
+		cmd = "trash-put",
+	},
+
+	ui = {
+		confirm = {
+			trash = true,
+		},
+	},
+
+	actions = {
+		open_file = {
+			-- keep tree open when a file is opened
+			resize_window = false,
+			window_picker = {
+				enable = true,
+				chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
+				exclude = {
+					filetype = {
+						"notify",
+						"packer",
+						"qf",
+						"diff",
+						"fugitive",
+						"fugitiveblame",
+					},
+					buftype = { "nofile", "terminal", "help" },
+				},
+			},
+		},
+	},
+
+	renderer = {
+		-- Git status presentation
+		highlight_git = "all",
+		highlight_opened_files = "icon",
+
+		root_folder_label = ":~",
+
+		add_trailing = true,
+		group_empty = true,
+
+		icons = {
+			padding = {
+				icon = " ",
+				folder_arrow = " ",
+			},
+
+			symlink_arrow = " >> ",
+
+			glyphs = {
+				default = "",
+				symlink = "",
+				git = {
+					unstaged = "",
+					staged = "S",
+					unmerged = "",
+					renamed = "➜",
+					deleted = "",
+					untracked = "U",
+					ignored = "◌",
+				},
+				folder = {
+					default = "",
+					open = "",
+					empty = "",
+					empty_open = "",
+					symlink = "",
+				},
+			},
+		},
+
+		indent_markers = {
+			enable = true,
+			icons = {
+				corner = "└ ",
+				edge = "│ ",
+				none = "  ",
+			},
+		},
+	},
+
+	filters = {
+		dotfiles = true,
+		git_ignored = true,
+		custom = {
+			"\\.o$",
+			"\\.ko$",
+			"\\.a$",
+			"\\.mod$",
+			"^\\.git",
+			"^\\.gitignore$",
+			"^modules\\.order$"
+		},
+	},
+
+	view = {
+		-- width of the window, can be either a number (columns) or a string in `%`
+		width = 30,
+		-- side of the tree, can be one of 'left' | 'right' | 'top' | 'bottom'
+		side = "left",
+	},
+})
+
+-- TODO: delete the following
   -- Default mappings not inserted as:
   --  remove_keymaps = true
   --  OR
@@ -15,6 +178,7 @@ local function on_attach(bufnr)
   -- Mappings migrated from view.mappings.list
   --
   -- You will need to insert "your code goes here" for any mappings with a custom action_cb
+  --[[
   vim.keymap.set('n', '<CR>', api.node.open.edit, opts('Open'))
   vim.keymap.set('n', 'o', api.node.open.edit, opts('Open'))
   vim.keymap.set('n', '<2-LeftMouse>', api.node.open.edit, opts('Open'))
@@ -50,126 +214,4 @@ local function on_attach(bufnr)
   vim.keymap.set('n', 'q', api.tree.close, opts('Close'))
   vim.keymap.set('n', 'g?', api.tree.toggle_help, opts('Help'))
 end
-
-require("nvim-tree").setup({
-	on_attach = on_attach,
-	-- disables netrw completely
-	disable_netrw = true,
-	-- hijack netrw window on startup
-	hijack_netrw = true,
-	-- opens the tree when changing/opening a new tab if the tree wasn't previously opened
-	open_on_tab = true,
-	-- hijack the cursor in the tree to put it at the start of the filename
-	hijack_cursor = true,
-	-- updates the root directory of the tree on `DirChanged` (when your run `:cd` usually)
-	update_cwd = true,
-	respect_buf_cwd = true, -- false by default, will change cwd of nvim-tree to that of new buffer's when opening nvim-tree.
-	-- show lsp diagnostics in the signcolumn
-	diagnostics = {
-		enable = true,
-		icons = { hint = "", info = "", warning = "", error = "" },
-	},
-	git = { ignore = true },
-	-- update the focused file on `BufEnter`, un-collapses the folders recursively until it finds the file
-	update_focused_file = {
-		-- enables the feature
-		enable = true,
-		-- update the root directory of the tree to the one of the folder containing the file if the file is not under the current root directory
-		-- only relevant when `update_focused_file.enable` is true
-		update_cwd = true,
-		-- list of buffer names / filetypes that will not update the cwd if the file isn't found under the current root directory
-		-- only relevant when `update_focused_file.update_cwd` is true and `update_focused_file.enable` is true
-		ignore_list = { ".git", "node_modules", ".cache" },
-	},
-	-- configuration options for the system open command (`s` in the tree by default)
-	system_open = {
-		-- the command to run this, leaving nil should work in most cases
-		cmd = nil,
-		-- the command arguments as a list
-		args = {},
-	},
-
-	trash = { cmd = "trash-put", require_confirm = true },
-
-	actions = {
-		change_dir = { enable = true, global = false },
-		open_file = {
-			quit_on_open = false,
-			resize_window = false,
-			window_picker = {
-				enable = true,
-				chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890",
-				exclude = {
-					filetype = {
-						"notify",
-						"packer",
-						"qf",
-						"diff",
-						"fugitive",
-						"fugitiveblame",
-					},
-					buftype = { "nofile", "terminal", "help" },
-				},
-			},
-		},
-	},
-	renderer = {
-		highlight_git = true,
-		highlight_opened_files = "icon",
-		root_folder_modifier = ":~",
-		add_trailing = true,
-		group_empty = true,
-		icons = {
-			padding = " ",
-			symlink_arrow = " >> ",
-			show = { git = true, folder = true, file = true, folder_arrow = true },
-			glyphs = {
-				default = "",
-				symlink = "",
-				git = {
-					unstaged = "",
-					staged = "S",
-					unmerged = "",
-					renamed = "➜",
-					deleted = "",
-					untracked = "U",
-					ignored = "◌",
-				},
-				folder = {
-					default = "",
-					open = "",
-					empty = "",
-					empty_open = "",
-					symlink = "",
-				},
-			},
-		},
-
-		indent_markers = {
-			enable = true,
-			icons = {
-				corner = "└ ",
-				edge = "│ ",
-				none = "  ",
-			},
-		},
-	},
-	filters = {
-		dotfiles = true,
-		custom = { "\\.o$", "\\.ko$", "\\.a$", "\\.mod$", "^\\.git", "^\\.gitignore$", "^modules.order$"},
-	},
-	view = {
-		-- show line numbers in tree disabled
-		number = false,
-		relativenumber = false,
-		-- width of the window, can be either a number (columns) or a string in `%`
-		width = 30,
-		-- side of the tree, can be one of 'left' | 'right' | 'top' | 'bottom'
-		side = "left",
-	},
-})
-
-local map = vim.api.nvim_set_keymap
-local default_options = {noremap = true, silent = true}
-
-map("n", "tt", "<cmd>NvimTreeToggle<cr>", default_options)
+]]
