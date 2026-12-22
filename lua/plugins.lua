@@ -191,9 +191,43 @@ return {
 			direction = "float",
 		},
 	},
+--[[
+--TODO: remove this whole block, as is now manually implemented
+	{
+		"ironhouzi/starlite-nvim",
 
-	{ "ironhouzi/starlite-nvim" },
-
+		keys = {
+			{
+				"*",
+				function()
+					require("starlite").star()
+				end,
+				desc = "Search word forward",
+			},
+			{
+				"#",
+				function()
+					require("starlite").hash()
+				end,
+				desc = "Search word backward",
+			},
+			{
+				"g*",
+				function()
+					require("starlite").g_star()
+				end,
+				desc = "Search partial word forward",
+			},
+			{
+				"g#",
+				function()
+					require("starlite").g_hash()
+				end,
+				desc = "Search partial word backward",
+			},
+		},
+	},
+]]
 	{
 		"folke/which-key.nvim",
 		event = "VeryLazy",
@@ -216,8 +250,6 @@ return {
 			require("config.nvim-window")
 		end,
 	},
-
-	{ "tpope/vim-unimpaired" },
 
 	{
 		"tpope/vim-fugitive",

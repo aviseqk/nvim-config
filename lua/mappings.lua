@@ -68,31 +68,6 @@ map("x", "J", ":move '>+1<CR>gv-gv", {
     desc = "Move selected lines down",
 })
 
--- starlite mappings
-map("n", "*", function()
-    require("starlite").star()
-end, {
-    desc = "Starlite: search word",
-})
-
-map("n", "g*", function()
-    require("starlite").g_star()
-end, {
-    desc = "Starlite: search partial word",
-})
-
-map("n", "#", function()
-    require("starlite").hash()
-end, {
-    desc = "Starlite: reverse word search",
-})
-
-map("n", "g#", function()
-    require("starlite").g_hash()
-end, {
-    desc = "Starlite: reverse partial word search",
-})
-
 -- to jump over nearest closest pair
 local closers = {
     ")", "]", "}", ">", "'", '"', "`", ",",
@@ -155,4 +130,75 @@ map("n", "<leader>bd", "<cmd>bdelete<CR>", {
 
 map("n", "<leader>fs", "<cmd>write<CR>", {
     desc = "Save current file",
+})
+
+-- Highlight the word under the cursor without jumping on the
+-- first invocation. Subsequent invocations navigate matches
+-- NOTE: self-implemented as a replacement to {"ironhouzi/starlite-nvim"} plugin
+-- as the backward search was not working, all searches moved forward regardless
+
+local function search_word(backward, whole_word)
+    local word = vim.fn.expand("<cword>")
+
+    if word == "" then
+        return
+    end
+
+    -- Construct a literal search pattern
+    local pattern = [[\V]] .. vim.fn.escape(word, [[\]])
+
+    if whole_word then
+        pattern = [[\<]] .. pattern .. [[\>]]
+    end
+
+    -- Determine whether this search is already active
+    local active_search =
+        vim.o.hlsearch
+        and vim.v.hlsearch == 1
+        and vim.fn.getreg("/") == pattern
+
+    if active_search then
+        -- Search explicitly in the requested direction
+        local flags = backward and "b" or ""
+
+        for _ = 1, vim.v.count1 do
+            if vim.fn.search(pattern, flags) == 0 then
+                break
+            end
+        end
+    else
+        -- Highlight the new pattern without moving the cursor
+        vim.fn.setreg("/", pattern)
+    end
+
+    -- Preserve the correct direction for native n and N
+    vim.v.searchforward = backward and 0 or 1
+
+    -- Enable search highlighting
+    vim.o.hlsearch = true
+    vim.v.hlsearch = 1
+end
+
+map("n", "*", function()
+    search_word(false, true)
+end, {
+    desc = "Search whole word forward",
+})
+
+map("n", "#", function()
+    search_word(true, true)
+end, {
+    desc = "Search whole word backward",
+})
+
+map("n", "g*", function()
+    search_word(false, false)
+end, {
+    desc = "Search partial word forward",
+})
+
+map("n", "g#", function()
+    search_word(true, false)
+end, {
+    desc = "Search partial word backward",
 })

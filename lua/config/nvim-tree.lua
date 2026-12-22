@@ -15,9 +15,7 @@ local function on_attach(bufnr)
 
 end
 
-local function opts(desc)
-	return { desc = 'nvim-tree: ' .. desc, buffer = bufnr, noremap = true, silent = true, nowait = true }
-end
+
 
 require("nvim-tree").setup({
 	on_attach = on_attach,
@@ -179,6 +177,10 @@ require("nvim-tree").setup({
   --
   -- You will need to insert "your code goes here" for any mappings with a custom action_cb
   --[[
+  --
+local function opts(desc)
+	return { desc = 'nvim-tree: ' .. desc, buffer = bufnr, noremap = true, silent = true, nowait = true }
+end
   vim.keymap.set('n', '<CR>', api.node.open.edit, opts('Open'))
   vim.keymap.set('n', 'o', api.node.open.edit, opts('Open'))
   vim.keymap.set('n', '<2-LeftMouse>', api.node.open.edit, opts('Open'))
