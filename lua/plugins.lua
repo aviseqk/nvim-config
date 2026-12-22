@@ -61,12 +61,26 @@ return {
 
 	{
 		"nvim-tree/nvim-tree.lua",
-		cmd = "NvimTreeToggle",
+		cmd = {
+			"NvimTreeToggle",
+			"NvimTreeFindFile",
+		},
 		keys = {
 			{
 				"tt",
 				"<cmd>NvimTreeToggle<CR>",
-				desc = "NvimTree: Toggle file explorer" },
+				desc = "NvimTree: Toggle file explorer",
+			},
+			{
+				"<leader>ft",
+				"<cmd>NvimTreeToggle<CR>",
+				desc = "NvimTree: Toggle file tree",
+			},
+			{
+				"<leader>fT",
+				"<cmd>NvimTreeFindFile<CR>",
+				desc = "NvimTree: Reveal file in tree",
+			}
 		},
 		dependencies = {
 			"nvim-tree/nvim-web-devicons", -- optional, for file icon

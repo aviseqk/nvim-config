@@ -381,7 +381,6 @@ telescope.load_extension("fzf")
 telescope.load_extension("workspaces")
 
 -- Telescope keymaps
-
 local telescope_opts = {
 	noremap = true,
 	silent = true,
@@ -434,3 +433,75 @@ vim.keymap.set("n", "<C-\\>r", my_lsp_references,
 		desc = "Telescope: LSP references",
 	})
 )
+
+local function telescope_map(mode, lhs, rhs, desc)
+	vim.keymap.set(mode, lhs, rhs, {
+		silent = true,
+		desc = desc,
+	})
+end
+
+-- Buffer search
+telescope_map("n", "<leader>bb", function()
+	builtin.buffers({
+		sort_mru = true,
+		ignore_current_buffer = true,
+	})
+end, "Find buffer (recently used)")
+
+
+-- Include hidden files and follow symlinks when explicitly requested.
+telescope_map("n", "<leader>ff", function()
+	builtin.find_files({
+		cwd = project_root(),
+		find_command = {
+			"fd",
+			"--hidden",
+			"--type",
+			"file",
+			"--follow",
+		},
+	})
+end, "Find files including hidden")
+
+telescope_map("n", "<leader>fr", builtin.oldfiles, "Recent files")
+
+-- Git pickers
+telescope_map("n", "<leader>gg", builtin.git_status, "Git status")
+telescope_map("n", "<leader>gb", builtin.git_branches, "Git branches")
+telescope_map("n", "<leader>gc", builtin.git_commits, "Repository commits")
+telescope_map("n", "<leader>gC", builtin.git_bcommits, "Current file commits")
+
+-- LSP pickers
+telescope_map("n", "<leader>lS", my_lsp_dynamic_workspace_symbols, "Workspace symbols")
+telescope_map("n", "<leader>lr", my_lsp_references, "Symbol references")
+telescope_map("n", "<leader>ls", builtin.lsp_document_symbols, "Document symbols")
+
+telescope_map("n", "<leader>le", function()
+    builtin.diagnostics({ bufnr = 0 })
+end, "Document diagnostics")
+
+telescope_map("n", "<leader>lw", builtin.diagnostics, "Workspace diagnostics")
+
+-- Editor and documentation search
+telescope_map("n", "<leader>sc", builtin.commands, "Commands")
+telescope_map("n", "<leader>sh", builtin.help_tags, "Help tags")
+telescope_map("n", "<leader>sk", builtin.keymaps, "Keymaps")
+telescope_map("n", "<leader>sM", builtin.man_pages, "Man pages")
+telescope_map("n", "<leader>sR", builtin.registers, "Registers")
+
+-- Project search
+telescope_map("n", "<leader>ss", my_grep_string, "Search current word")
+telescope_map("n", "<leader>st", my_live_grep, "Live grep")
+
+-- Colorscheme search
+telescope_map("n", "<leader>sC", builtin.colorscheme, "Colorschemes")
+
+telescope_map("n", "<leader>sP", function()
+	builtin.colorscheme({
+		enable_preview = true,
+	})
+end, "Colorscheme preview")
+
+-- Spelling
+telescope_map("n", "<leader>zl", builtin.spell_suggest, "Spelling suggestions")

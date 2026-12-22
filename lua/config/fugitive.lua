@@ -27,3 +27,8 @@ vim.keymap.set("x", "<leader>gl", ":GitLineHistory<CR>", {
 	silent = true,
 	desc = "Git: History of selected lines",
 })
+
+vim.keymap.set("n", "<leader>gB", "<cmd>Git blame<CR>", {
+	silent = true,
+	desc = "Git: Open blame",
+})

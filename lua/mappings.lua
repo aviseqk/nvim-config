@@ -144,3 +144,15 @@ end
 map("n", "<C-h>", open_help, {
     desc = "Open help for keyword under cursor",
 })
+
+-- General buffer operations
+
+map("n", "<leader>bd", "<cmd>bdelete<CR>", {
+    desc = "Close current buffer",
+})
+
+-- General file operations
+
+map("n", "<leader>fs", "<cmd>write<CR>", {
+    desc = "Save current file",
+})
