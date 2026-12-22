@@ -33,7 +33,6 @@ vim.api.nvim_create_autocmd("FileType", {
     "help",
     "lspinfo",
     "man",
-    "notify",
     "qf",
     "query",
     "spectre_panel",

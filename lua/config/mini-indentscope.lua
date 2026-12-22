@@ -6,7 +6,6 @@ local excluded_filetypes = {
 	dashboard = true,
 	lazy = true,
 	mason = true,
-	notify = true,
 	NvimTree = true,
 	toggleterm = true,
 	TelescopePrompt = true,

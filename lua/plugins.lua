@@ -16,8 +16,6 @@ return {
 		config = function() require("config.catppuccin") end,
 	},
 
-	{ "rcarriga/nvim-notify", },
-
 	{
 		"mason-org/mason.nvim",
 		opts = {
@@ -379,9 +377,44 @@ return {
 		config = function() require("config.harpoon") end,
 	},
 
+	-- General notifications and LSP progress reporting
 	{
 		"j-hui/fidget.nvim",
-		config = true,
+
+		lazy = false,
+
+		opts = {
+			notification = {
+				override_vim_notify = true,
+
+				filter = vim.log.levels.INFO,
+				history_size = 128,
+
+				-- Handle notifications within Fidget itself
+				redirect = function()
+					return nil
+				end,
+
+				view = {
+					stack_upwards = true,
+					reflow = true,
+				},
+
+				window = {
+					normal_hl = "NormalFloat",
+					winblend = 0,
+					border = "rounded",
+
+					align = "bottom",
+					h_align = "right",
+
+					max_width = 60,
+					x_padding = 1,
+					y_padding = 0,
+				},
+			},
+		},
+	--	config = true,
 	},
 	{
 		"nvimdev/dashboard-nvim",
