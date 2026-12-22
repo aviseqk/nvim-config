@@ -1,14 +1,29 @@
---remap vertical split
-vim.cmd([[let g:nremap = {"gO": "o"}]])
+-- Show Git history for a selected range of source lines
+local function git_line_history(opts)
+	if vim.bo.buftype ~= ""
+		or vim.api.nvim_buf_get_name(0) == ""
+	then
+		vim.notify(
+			"Git line history requires a file buffer",
+			vim.log.levels.WARN
+		)
+		return
+	end
 
-function GitHistoryForVisualLines()
-	local start_row, _ = unpack(vim.api.nvim_buf_get_mark(0, '<'))
-	local end_row, _ = unpack(vim.api.nvim_buf_get_mark(0, '>'))
-	vim.api.nvim_command(string.format("vertical Git log --oneline --no-patch -L%d,%d:%%", start_row, end_row))
-	vim.cmd("wincmd o")
-        vim.api.nvim_buf_set_option(0, 'bufhidden', "hide")
-        vim.api.nvim_buf_set_option(0, 'buflisted', true)
+	vim.cmd(string.format(
+		"vertical Git log --oneline --no-patch -L%d,%d:%%",
+		opts.line1, opts.line2
+	))
 end
 
-local default_options = {noremap = true, silent = true}
-vim.api.nvim_set_keymap("v", "x", ":lua GitHistoryForVisualLines()<CR>", default_options)
+-- Expose the functionality as a range-aware user command
+vim.api.nvim_create_user_command("GitLineHistory", git_line_history, {
+	range = true,
+	desc = "Show Git history for a range of source lines",
+})
+
+-- Show Git history for the current Visual selection
+vim.keymap.set("x", "<leader>gl", ":GitLineHistory<CR>", {
+	silent = true,
+	desc = "Git: History of selected lines",
+})

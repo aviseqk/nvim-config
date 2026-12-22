@@ -151,11 +151,20 @@ return {
 		"hedyhli/outline.nvim",
 		cmd = { "Outline", "OutlineOpen" },
 		keys = {
-			{ "ts", "<cmd>Outline<CR>", desc = "Toggle Symbol Outline" },
+			{
+				"ts",
+				"<cmd>Outline<CR>",
+				desc = "Toggle Symbol Outline"
+			},
+		},
+		dependencies = {
+			"onsails/lspkind-nvim",
 		},
 		opts = {
-			symbols = { icon_source = lspkind, },
-		}
+			symbols = {
+				icon_source = "lspkind",
+			},
+		},
 	},
 
 	{
@@ -195,9 +204,23 @@ return {
 	},
 
 	{ "tpope/vim-unimpaired" },
+
 	{
 		"tpope/vim-fugitive",
-		config = function() require("config.fugitive") end,
+
+		init = function()
+			vim.g.nremap = vim.tbl_extend(
+				"force",
+				vim.g.nremap or {},
+				{
+					g0 = "o",
+				}
+			)
+		end,
+
+		config = function()
+			require("config.fugitive")
+		end,
 	},
 
 	{
@@ -228,23 +251,6 @@ return {
 			"nvim-lua/plenary.nvim",
 		},
 		config = function() require("config.todo-comments") end,
-	},
-
-	{
-		"x56Jason/glance.nvim",
-		opts = {
-			patchdiff = "diffonly",
-			q_quit_log = "off",
-		},
-	},
-
-	{
-		"x56Jason/gitee.nvim",
-		dependencies = { "x56Jason/glance.nvim" },
-		opts = {
-			token_file = "~/.token.gitee",
-			repo = "openeuler/kernel",
-		},
 	},
 
 	{
