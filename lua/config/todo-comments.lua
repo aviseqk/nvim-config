@@ -1,5 +1,6 @@
 require("todo-comments").setup({
-	signs = true,
+	-- not using signcolumn for this, rather use it for important diagnostics, and other signs
+	signs = false,
 
 	gui_style = {
 		fg = "NONE",
@@ -10,14 +11,39 @@ require("todo-comments").setup({
 		before = "",
 		keyword = "wide",
 		after = "",
+
+		comments_only = true,
+		multiline = false,
 	},
 
 	colors = {
-		error = "#f7768e",
-		warning = "#e0af68",
-		info = "#7aa2f7",
-		hint = "#9ece6a",
-		default = "#bb9af7",
-		test = "#ff9e64",
+		error = {
+			"DiagnosticError",
+			"#f7768e",
+		},
+
+		warning = {
+		    "DiagnosticWarn",
+		    "#e0af68",
+		},
+
+		info = {
+		    "DiagnosticInfo",
+		    "#7aa2f7",
+		},
+
+		hint = {
+		    "DiagnosticHint",
+		    "#9ece6a",
+		},
+
+		default = {
+		    "Identifier",
+		    "#bb9af7",
+		},
+
+		test = {
+		    "#ff9e64",
+		},
 	},
 })

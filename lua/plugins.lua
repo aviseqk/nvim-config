@@ -274,25 +274,58 @@ return {
 		config = function() require("config.workspaces") end,
 	},
 
+	-- Preview literal color values in configuration files.
 	{
 		"NvChad/nvim-colorizer.lua",
+
+		ft = {
+			"lua", "css", "scss", "html", "toml", "json", "hyprlang",
+		},
+
+		cmd = {
+			"ColorizerToggle", "ColorizerAttachToBuffer", "ColorizerDetachFromBuffer",
+		},
+
+		main = "colorizer",
+
 		opts = {
+			filetypes = {
+				"lua", "css", "scss", "html", "toml", "json", "hyprlang",
+			},
+
 			user_default_options = {
 				names = false,
 				mode = "background",
 			},
 		},
 	},
-
+	-- Visualize and operate on indentation scopes.
 	{
 		"echasnovski/mini.indentscope",
 		version = false,
 		config = function() require("config.mini-indentscope") end,
 	},
 
-		{
+	-- Highlight and search source-code annotations.
+	{
 		"folke/todo-comments.nvim",
-		event = { "BufReadPost", "BufNewFile" },
+
+		event = {
+			"BufReadPost", "BufNewFile"
+		},
+
+		cmd = {
+			"TodoTelescope", "TodoQuickFix", "TodoLocList",
+		},
+
+		keys = {
+			{
+				"<leader>sT",
+				"<cmd>TodoTelescope<CR>",
+				desc = "Search TODO comments",
+			},
+		},
+
 		dependencies = {
 			"nvim-lua/plenary.nvim",
 		},
