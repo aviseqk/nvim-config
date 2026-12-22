@@ -183,12 +183,50 @@ return {
 
 	{
 		"akinsho/nvim-toggleterm.lua",
-		cmd = { "ToggleTerm" },
+
+		cmd = {
+			"ToggleTerm",
+			"TermExec",
+			"TermNew",
+			"TermSelect",
+		},
+
 		keys = {
-			{ "<C-n>", "<cmd>ToggleTerm<CR>", desc = "Toggle Term" },
+			{
+				"<C-n>",
+				"<cmd>ToggleTerm<CR>",
+				mode = "n",
+				desc = "Toggle floating terminal"
+			},
 		},
 		opts = {
 			direction = "float",
+
+			start_in_insert = true,
+			persist_mode = true,
+			close_on_exit = true,
+
+			float_opts = {
+				border = "rounded",
+
+				width = function()
+					return math.floor(vim.o.columns * 0.85)
+				end,
+
+				height = function()
+					return math.floor(vim.o.lines * 0.80)
+				end,
+			},
+
+			on_open = function(term)
+				vim.keymap.set({ "n", "t" }, "<C-n>", function()
+					term:close()
+				end, {
+					buffer = term.bufnr,
+					silent = true,
+					desc = "Hide floating terminal",
+				})
+			end,
 		},
 	},
 --[[
@@ -330,11 +368,6 @@ return {
 			"nvim-lua/plenary.nvim",
 		},
 		config = function() require("config.todo-comments") end,
-	},
-
-	{
-		"diepm/vim-rest-console",
-		config = function() require("config.vim-rest-console") end,
 	},
 
 	{
