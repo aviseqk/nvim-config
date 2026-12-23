@@ -63,7 +63,7 @@ dashboard.setup({
               icon = " ",
               desc = "Nvim",
               group = "Number",
-              action = "lua require('telescope.builtin').find_files({ cwd = vim.fn.stdpath('config'), hidden = true })",
+              action = "lua require('config_files').nvim()",
               key = "c",
             },
 
@@ -71,7 +71,7 @@ dashboard.setup({
               icon = " ",
               desc = "Config",
               group = "DiagnosticHint",
-              action = "lua require('telescope.builtin').find_files({ cwd = vim.fn.expand('~/.config'), hidden = true })",
+              action = "lua require('config_files').select()",
               key = "d",
             },
 
