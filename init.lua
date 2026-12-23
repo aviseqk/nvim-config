@@ -46,5 +46,8 @@ require("autocmds")
 -- Initialize the plugin manager
 require('lazy').setup("plugins")
 
+-- LSP and compilation environment inspection
+require("lsp_context").setup()
+
 -- Set favorite colorscheme
 require("colorscheme")

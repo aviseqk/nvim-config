@@ -74,7 +74,13 @@ lualine.setup({
         always_visible = false,
       },
 
-      lsp_clients,
+      {
+        lsp_clients,
+
+        on_click = function()
+          vim.cmd("LspContext")
+        end,
+      },
 
       "encoding",
       "filetype",
