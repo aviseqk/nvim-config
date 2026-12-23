@@ -1,21 +1,23 @@
-vim.opt.completeopt = {'menu', 'menuone', 'noselect'}
+vim.opt.completeopt = {
+	"menu",
+	"menuone",
+	"noselect"
+}
 
 local cmp = require('cmp')
 local luasnip = require('luasnip')
 
-require("luasnip.loaders.from_lua").load({paths = "~/nvim-snippet"})
+require("luasnip.loaders.from_lua").lazy_load({
+	paths = {
+		vim.fn.expand("~/nvim-snippet")
+	},
+})
 
--- lspkind
-local lspkind = require "lspkind"
+-- Completion item formatting --lspkind
+local lspkind = require("lspkind")
 lspkind.init()
 
 local select_opts = {behavior = cmp.SelectBehavior.Insert}
-
-local function has_words_before()
-	unpack = unpack or table.unpack
-	local line, col = unpack(vim.api.nvim_win_get_cursor(0))
-	return col ~= 0 and vim.api.nvim_buf_get_lines(0, line - 1, line, true)[1]:sub(col, col):match("%s") == nil
-end
 
 cmp.setup {
 	snippet = {
@@ -24,23 +26,28 @@ cmp.setup {
 		end,
 	},
 	sources = {
+		{ name = "nvim_lsp", keyword_length = 2 },
 		{ name = "luasnip" },
-		{ name = "nvim_lsp", keyword_length = 3 },
-		{ name = "buffer", keyword_length = 3 },
 		{ name = "path" },
+		{ name = "buffer", keyword_length = 3 },
 	},
 	mapping = {
+		-- Completion selection
 		['<Up>'] = cmp.mapping.select_prev_item(select_opts),
 		['<Down>'] = cmp.mapping.select_next_item(select_opts),
 
+		-- Documentation scrolling
 		['<C-B>'] = cmp.mapping.scroll_docs(-4),
 		['<C-F>'] = cmp.mapping.scroll_docs(4),
 
+		-- Close completion menu
 		['<C-E>'] = cmp.mapping.abort(),
 
+		-- Confirm completion
 		['<C-Y>'] = cmp.mapping.confirm({select = true}),
 		['<CR>'] = cmp.mapping.confirm({select = false}),
 
+		-- Move backward through snippet placeholders
 		['<C-J>'] = cmp.mapping(function(fallback)
 			if luasnip.jumpable(-1) then
 				luasnip.jump(-1)
@@ -49,6 +56,7 @@ cmp.setup {
 			end
 		end, {'i', 's'}),
 
+		-- Move forward through snippet placeholders
 		['<C-L>'] = cmp.mapping(function(fallback)
 			if luasnip.jumpable(1) then
 				luasnip.jump(1)
@@ -57,6 +65,7 @@ cmp.setup {
 			end
 		end, {'i', 's'}),
 
+		-- Complete navigation or snippet choice navigation
 		['<C-P>'] = cmp.mapping(function(fallback)
 			if cmp.visible() then
 				cmp.select_prev_item(select_opts)
@@ -77,13 +86,11 @@ cmp.setup {
 			end
 		end, {'i', 's'}),
 
+		-- Tab: completion selection or snippet expansion/navigation
 		['<Tab>'] = cmp.mapping(function(fallback)
 			-- if cmp popup is visible then select next entry
 			if cmp.visible() then
 				cmp.select_next_item(select_opts)
-			-- if the popup is not visible then open the popup
---			elseif has_words_before() then
---				cmp.complete()
 			-- if it's a snippet then jump between fields
 			elseif luasnip.expand_or_jumpable() then
 				luasnip.expand_or_jump()
@@ -93,6 +100,7 @@ cmp.setup {
 			end
 		end, {'i', 's'}),
 
+		-- Shift-Tab: reverse completion selection or snippet navigation
 		['<S-Tab>'] = cmp.mapping(function(fallback)
 			if cmp.visible() then
 				cmp.select_prev_item(select_opts)
@@ -103,15 +111,18 @@ cmp.setup {
 			end
 		end, {'i', 's'}),
 	},
+
 	experimental = {
 		ghost_text = true,
 	},
+
 	window = {
 		completion = cmp.config.window.bordered(),
 		documentation = cmp.config.window.bordered()
 	},
+
 	formatting = {
-		format = lspkind.cmp_format {
+		format = lspkind.cmp_format({
 			mode = 'symbol_text',
 			maxwidth = 60,
 			ellipsis_char = '...',
@@ -120,8 +131,8 @@ cmp.setup {
 				nvim_lsp = "[lsp]",
 				path = "[path]",
 				luasnip = "[snip]",
-			}
-		},
+			},
+		}),
 	},
 }
 

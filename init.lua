@@ -1,6 +1,8 @@
+-- Bootstrap lazy.nvim
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-if not vim.loop.fs_stat(lazypath) then
-  vim.fn.system({
+
+if not vim.uv.fs_stat(lazypath) then
+  local output = vim.fn.system({
     "git",
     "clone",
     "--filter=blob:none",
@@ -8,22 +10,49 @@ if not vim.loop.fs_stat(lazypath) then
     "--branch=stable", -- latest stable release
     lazypath,
   })
+
+  if vim.v.shell_error ~= 0 then
+    vim.fn.delete(lazypath, "rf")
+    error("Failed to clone lazy.nvim:\n" .. output)
+  end
 end
+
 vim.opt.rtp:prepend(lazypath)
 
+-- Global leader keys
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ' '
 
-require('lazy').setup("plugins")
+-- Disable netrw before plugin initialization
+vim.g.loaded_netrw = 1
+vim.g.loaded_netrwPlugin = 1
 
--- Vim mappings, see lua/config/which.lua for more mappings
-require("mappings")
-
--- All non plugin related (vim) options
+-- Core Neovim configuration (non-plugin related configs)
 require("options")
+
+-- Custom filetype detection
+vim.filetype.add({
+  extension = {
+    S = "asm",
+  },
+})
+
+-- Core editor mappings
+-- Plugin-specific mappings live in their respective configurations
+require("mappings")
 
 -- Vim autocommands/autogroups
 require("autocmds")
+
+-- Initialize the plugin manager
+require('lazy').setup("plugins", {
+  rocks = {
+    enabled = false,
+  },
+})
+
+-- LSP and compilation environment inspection
+require("lsp_context").setup()
 
 -- Set favorite colorscheme
 require("colorscheme")

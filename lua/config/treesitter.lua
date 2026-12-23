@@ -1,49 +1,109 @@
-require("nvim-treesitter.install").prefer_git = true
+-- Tree-sitter parser management and native neovim integration
 
-require"nvim-treesitter.configs".setup {
-    ensure_installed = {
-        "c", "cpp", "lua", "vim", "vimdoc", "dockerfile", "bash",
---	"cmake", "html",
---	"javascript", "json", "lua",
---	"yaml", "markdown"
-    }, -- one of "all", "maintained" (parsers with maintainers), or a list of languages
-    ignore_install = {}, -- List of parsers to ignore installing
-    highlight = {
-        enable = true, -- false will disable the whole extension
-        disable = {} -- list of language that will be disabled
-    },
-    incremental_selection = {
-        enable = true,
-        keymaps = {
-            node_incremental = "<TAB>",
-            node_decremental = "<S-TAB>"
-        }
-    },
-    indent = {enable = true},
-    autopairs = {{enable = true}},
-    textobjects = {
-        select = {
-            enable = true,
-            -- Automatically jump forward to textobj, similar to targets.vim
-            lookahead = true,
-            keymaps = {
-                -- You can use the capture groups defined in textobjects.scm
-                ["af"] = "@function.outer",
-                ["if"] = "@function.inner",
-                ["ac"] = "@class.outer",
-                ["ic"] = "@class.inner",
-                ["al"] = "@loop.outer",
-                ["il"] = "@loop.inner",
-                ["ib"] = "@block.inner",
-                ["ab"] = "@block.outer",
-                ["ir"] = "@parameter.inner",
-                ["ar"] = "@parameter.outer"
-            }
-        }
-    },
-    rainbow = {
-        enable = true,
-        extended_mode = true, -- Highlight also non-parentheses delimiters, boolean or table: lang -> boolean
-        max_file_lines = 2000 -- Do not enable for files with more than specified lines
-    }
+local treesitter = require("nvim-treesitter")
+
+-- Use the standard neovim data directory for parsers and queries
+treesitter.setup({
+    install_dir = vim.fn.stdpath("data") .. "/site",
+})
+
+-- Parsers used by this configuration
+local parser_languages = {
+    -- Systems / Firmware / Kernel
+    "c",
+    "cpp",
+    "asm",
+    "make",
+    "bash",
+    "devicetree",
+    "kconfig",
+    "linkerscript",
+
+    -- Neovim config
+    "lua",
+    "vim",
+    "vimdoc",
+
+    -- General Development
+    "python",
+    "dockerfile",
+    "yaml",
+    "markdown",
+    "markdown_inline",
 }
+
+treesitter.install(parser_languages)
+
+-- enable native treesitter highlighting for selected filetypes
+local highlight_filetypes = {
+    "c",
+    "cpp",
+    "asm",
+    "make",
+    "automake",
+    "sh",
+    "bash",
+    "dts",
+    "kconfig",
+    "ld",
+    "lua",
+    "vim",
+    "help",
+    "python",
+    "dockerfile",
+    "yaml",
+    "markdown",
+}
+
+local highlight_group = vim.api.nvim_create_augroup(
+    "user_treesitter_highlight",
+    {clear = true }
+)
+
+vim.api.nvim_create_autocmd("FileType", {
+    group = highlight_group,
+    pattern = highlight_filetypes,
+    desc = "Enable Tree-sitter highlighting",
+
+    callback = function(event)
+        local ok, err = pcall(vim.treesitter.start, event.buf)
+
+        if not ok then
+            -- a parser may still be installing during the first startup
+            vim.notify_once(
+                "Tree-sitter could not start for "
+                .. vim.bo[event.buf].filetype
+                .. ": "
+                .. tostring(err),
+                vim.log.levels.WARN,
+                {
+                    title = "Tree-sitter",
+                }
+            )
+        end
+    end,
+})
+
+-- incremental selection using neovim's native Tree-sitter API
+--
+-- gnn: Begin selecting the surrounding syntax node
+-- Tab: Expand to the parent node
+-- Shift-Tab: Shrink to the child node
+
+vim.keymap.set("n", "gnn", function()
+    vim.treesitter.select("parent", vim.v.count1)
+end, {
+    desc = "Tree-sitter: start incremental selection",
+})
+
+vim.keymap.set("x", "<Tab>", function()
+    vim.treesitter.select("parent", vim.v.count1)
+end, {
+    desc = "Tree-sitter: expand selection",
+})
+
+vim.keymap.set("x", "<S-Tab>", function()
+    vim.treesitter.select("child", vim.v.count1)
+end, {
+    desc = "Tree-sitter: shrink selection to child node",
+})

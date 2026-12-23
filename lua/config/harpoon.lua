@@ -3,11 +3,12 @@ local harpoon = require("harpoon")
 harpoon:setup({
 	settings = {
 		save_on_toggle = true,
+		sync_on_ui_close = true,
 	},
 })
 
 local function my_harpoon_add_file()
-	harpoon:list():append()
+	harpoon:list():add()
 
 	local f = vim.api.nvim_buf_get_name(0)
 	vim.notify("Harpoon: <" .. f .. "> added", vim.log.levels.INFO, {})
@@ -35,14 +36,29 @@ local function toggle_prev_buffer()
 	end
 end
 
-vim.keymap.set("n", "m", function() my_harpoon_add_file() end)
-vim.keymap.set("n", "MM", function() harpoon.ui:toggle_quick_menu(harpoon:list(), toggle_opts) end)
-vim.keymap.set("n", "M1", function() harpoon:list():select(1) end)
-vim.keymap.set("n", "M2", function() harpoon:list():select(2) end)
-vim.keymap.set("n", "M3", function() harpoon:list():select(3) end)
-vim.keymap.set("n", "M4", function() harpoon:list():select(4) end)
-vim.keymap.set("n", "M5", function() harpoon:list():select(5) end)
+vim.keymap.set("n", "m", my_harpoon_add_file, {
+	desc = "Harpoon: Add current file",
+})
 
--- Tab switch buffer
-vim.keymap.set("n", "<TAB>", function() toggle_next_buffer() end)
-vim.keymap.set("n", "<S-TAB>", function() toggle_prev_buffer() end)
+vim.keymap.set("n", "MM", function()
+	harpoon.ui:toggle_quick_menu(harpoon:list(), toggle_opts)
+end, {
+	desc = "Harpoon: Open menu",
+})
+
+for i = 1, 5 do
+	vim.keymap.set("n", "M" .. i, function()
+		harpoon:list():select(i)
+	end, {
+		desc = "Harpoon: Select file " .. i,
+	})
+end
+
+-- switch buffer
+vim.keymap.set("n", "<leader>hn", toggle_next_buffer, {
+	desc = "Harpoon: Next file",
+})
+
+vim.keymap.set("n", "<leader>hp",toggle_prev_buffer, {
+	desc = "Harpoon: Previous file",
+})
