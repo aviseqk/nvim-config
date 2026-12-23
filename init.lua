@@ -37,7 +37,8 @@ vim.filetype.add({
   },
 })
 
--- Vim mappings, see lua/config/which.lua for more mappings
+-- Core editor mappings
+-- Plugin-specific mappings live in their respective configurations
 require("mappings")
 
 -- Vim autocommands/autogroups
