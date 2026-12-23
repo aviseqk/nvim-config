@@ -292,7 +292,7 @@ return {
 	},
 	-- Visualize and operate on indentation scopes.
 	{
-		"echasnovski/mini.indentscope",
+		"nvim-mini/mini.indentscope",
 		version = false,
 		config = function() require("config.mini-indentscope") end,
 	},
