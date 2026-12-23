@@ -1,22 +1,15 @@
 local M = {}
 
-M.languages = {
-	"c",
-	"cpp",
-	"asm",
-	"make",
-	"bash",
-	"devicetree",
-	"kconfig",
-	"linkerscript",
-}
-
-M.toolchain = {
-	compiler = "gcc",
-	assembler = "as",
-	linker = "ld",
-	debugger = "gdb",
-	build = "make",
-}
+function M.setup()
+	vim.api.nvim_create_user_command(
+		"SystemsContext",
+		function()
+			require("systems.context").inspect()
+		end,
+		{
+			desc = "Inspect systems development context",
+		}
+	)
+end
 
 return M

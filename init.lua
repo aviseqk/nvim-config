@@ -56,3 +56,6 @@ require("lsp_context").setup()
 
 -- Set favorite colorscheme
 require("colorscheme")
+
+-- Systems development environment
+require("systems").setup()
