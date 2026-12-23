@@ -45,7 +45,11 @@ require("mappings")
 require("autocmds")
 
 -- Initialize the plugin manager
-require('lazy').setup("plugins")
+require('lazy').setup("plugins", {
+  rocks = {
+    enabled = false,
+  },
+})
 
 -- LSP and compilation environment inspection
 require("lsp_context").setup()

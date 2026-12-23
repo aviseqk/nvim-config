@@ -255,16 +255,6 @@ return {
 	{
 		"tpope/vim-fugitive",
 
-		init = function()
-			vim.g.nremap = vim.tbl_extend(
-				"force",
-				vim.g.nremap or {},
-				{
-					g0 = "o",
-				}
-			)
-		end,
-
 		config = function()
 			require("config.fugitive")
 		end,
