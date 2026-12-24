@@ -45,3 +45,24 @@ timeout. The initial filesystem checks and small header read are synchronous.
 
 Reports are snapshots. Refresh after rebuilding. Reopen the inspector after
 retargeting a symlink or changing formats. No automatic scans or file changes.
+
+## Inspection actions
+
+Within an ELF inspection buffer:
+
+- `a` opens the inspection action picker.
+- `r` refreshes the current action using the selected reader.
+- `q` closes the report.
+
+Available actions include ELF headers, program headers,
+sections, symbols, dynamic symbols, relocations, dynamic
+information, notes and architecture information.
+
+Output is limited to 1 MiB or 20,000 lines for stdout
+and 64 KiB or 2,000 lines for stderr.
+
+Truncated reports are explicitly marked.
+
+Run action and process lifecycle tests with:
+
+    nvim --clean --headless -l tests/artifact_actions.lua
