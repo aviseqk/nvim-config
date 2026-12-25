@@ -74,15 +74,28 @@ local function test()
 		vim.cmd("normal q")
 	end
 
-	local input, select = vim.ui.input, vim.ui.select
-	vim.ui.input = function(_, callback) callback(elf) end
-	vim.ui.select = function(list, _, callback) callback(list[1]) end
+	local input = vim.ui.input
+	vim.ui.input = function(_, callback)
+		callback(elf)
+	end
 	vim.cmd("ArtifactInspect!")
+	assert(vim.bo.filetype == "artifactpicker")
+	vim.api.nvim_feedkeys(
+		vim.keycode("<CR>"),
+		"mx",
+		false
+	)
 	wait_for("Exit: 0")
 	vim.cmd("normal q")
-	vim.ui.select = function(_, _, callback) callback(nil) end
+	-- Test cancelling the floating reader selector.
 	vim.cmd("ArtifactInspect!")
-	vim.ui.input, vim.ui.select = input, select
+	assert(vim.bo.filetype == "artifactpicker")
+	vim.api.nvim_feedkeys(
+		vim.keycode("<Esc>"),
+		"mx",
+		false
+	)
+	vim.ui.input = input
 	assert(api.nvim_get_current_buf() == original)
 
 	local warning

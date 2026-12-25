@@ -12,19 +12,26 @@ local function inspect(path, prompt, opts)
 		return
 	end
 
-	local report = require("systems.artifacts.report")
+	local ui = require("systems.artifacts.ui")
+
 	if item.format ~= "elf" then
-		report.open(item)
+		ui.open(item, nil, opts)
 		return
 	end
 
-	require("systems.artifacts.tools").choose(opts, prompt, function(reader, reason)
-		if not reader then
-			warn(reason)
-			return
-		end
-		report.open(item, reader)
-	end)
+	require("systems.artifacts.tools").choose(
+		opts,
+		prompt,
+		function(reader, reason)
+			if not reader then
+				warn(reason)
+				return
+			end
+
+			ui.open(item, reader, opts)
+		end,
+		require("systems.artifacts.ui.picker").select
+	)
 end
 
 function M.setup(opts)

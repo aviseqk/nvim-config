@@ -27,24 +27,32 @@ local function wait_for(pattern)
 end
 
 local function choose(id)
-    local original = vim.ui.select
+	vim.cmd("normal a")
 
-    vim.ui.select = function(items, _, callback)
-        for _, action in ipairs(items) do
-            if action.id == id then
-                callback(action)
-                return
-            end
-        end
+	assert(vim.bo.filetype == "artifactnav")
 
-        error("Unknown action " .. id)
-    end
+	local list = actions.list({ format = "elf" })
 
-    local ok, err = pcall(vim.cmd, "normal a")
+	for i, action in ipairs(list) do
+		if action.id == id then
+			api.nvim_win_set_cursor(
+				0,
+				{ i + 3, 0 }
+			)
 
-    vim.ui.select = original
+			api.nvim_feedkeys(
+				vim.keycode("<CR>"),
+				"mx",
+				false
+			)
 
-    assert(ok, err)
+			assert(vim.bo.filetype == "artifactinspect")
+
+			return
+		end
+	end
+
+	error("Unknown action " .. id)
 end
 
 local path = "/usr/bin/ls"
@@ -128,19 +136,15 @@ for _, reader in ipairs(readers) do
     -- Cancelling the action picker must preserve the report.
     local previous = report()
 
-    local original = vim.ui.select
-
-    vim.ui.select = function(_, _, callback)
-        callback(nil)
-    end
-
     vim.cmd("normal a")
 
-    vim.ui.select = original
+    api.nvim_feedkeys(
+	vim.keycode("<Tab>"),
+	"mx",
+	false
+    )
 
     assert(report() == previous)
-
-    vim.cmd("normal q")
 end
 
 -- Test the runner independently with intentionally small limits.

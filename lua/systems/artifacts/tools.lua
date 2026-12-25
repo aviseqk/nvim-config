@@ -33,7 +33,7 @@ function M.readers(opts)
 end
 
 
-function M.choose(opts, prompt, callback)
+function M.choose(opts, prompt, callback, select)
 	if not prompt and opts.readelf then
 		local path = vim.fn.exepath(opts.readelf)
 		if path == "" then
@@ -43,16 +43,23 @@ function M.choose(opts, prompt, callback)
 	end
 
 	local readers = M.readers(opts)
+
 	if #readers == 0 then
 		return callback(nil, "Cannot find readelf or llvm-readelf. Configure an executable path.")
 	end
 
 	if prompt then
-		vim.ui.select(readers, { prompt = "ELF header reader" }, function(choice)
-			if choice then
-				callback(choice)
+		local picker = select or vim.ui.select
+
+		picker(
+			readers,
+			{ prompt = "ELF reader (Enter / Esc)" },
+			function(choice)
+				if choice then
+					callback(choice)
+				end
 			end
-		end)
+		)
 	else
 		callback(readers[1])
 	end
