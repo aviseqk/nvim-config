@@ -1,4 +1,5 @@
--- This module implements the persistent action sidebar
+-- This module implements the persistent action sidebar,
+-- generating sidebar ui from action registry
 
 local M = {}
 
@@ -9,39 +10,67 @@ local layout = require("systems.artifacts.ui.layout")
 
 local ns = api.nvim_create_namespace("ArtifactNavigation")
 
-local short_names = {
-	segments = "Program headers",
-	architecture = "Architecture info",
-}
+function M.entries(item)
+	local entries = {}
+	local group
 
-function M.render(ui, s)
-	local list = actions.list(s.item)
+	for _, action in ipairs(actions.list(item)) do
+		if action.group ~= group then
+			group = action.group
 
-	local lines = { "", "  ELF VIEWS", "", }
+			entries[#entries + 1] = {
+				heading = group,
+			}
+		end
 
-	if #list == 0 then
-		lines = { "", "  Raw byte preview",}
+		entries[#entries + 1] = {
+			action = action,
+		}
 	end
 
-	local active = 2
+	return entries
+end
 
-	for i, action in ipairs(list) do
-		local selected = s.action and s.action_id == action.id
+function M.render(ui, s)
+	local lines = {}
+	local headings = {}
+	local active = 1
 
-		lines[#lines + 1] =
-			(selected and "> " or "  ")
-			.. (short_names[action.id] or action.name)
+	ui.rows = {}
 
-		if selected then
-			active = i + 3
+	for _, entry in ipairs(M.entries(s.item)) do
+		local row = #lines + 1
+
+		if entry.heading then
+			lines[row] = "  " .. entry.heading:upper()
+
+			headings[#headings + 1] = row
+		else
+			local action = entry.action
+
+			local selected = s.action and s.action.id == action.id
+
+			lines[row] =
+				(selected and "> " or "  ")
+				.. (action.label or action.name)
+
+			ui.rows[row] = action
+
+			if selected then
+				action = row
+			end
 		end
+	end
+
+	if #lines == 0 then
+		lines = { "  Raw byte preview" }
 	end
 
 	lines[#lines + 1] = ""
 
-	if #list > 0 then
+	if s.action then
 		lines[#lines + 1] = "  Enter  Select"
-		lines[#lines + 1] = "  t      Reader"
+		lines[#lines + 1] = "  t      Tool executable"
 	end
 
 	lines[#lines + 1] = "  Tab    Switch pane"
@@ -54,6 +83,17 @@ function M.render(ui, s)
 		ui.nav_buf,
 		ns, 0, -1
 	)
+
+	for _, row in ipairs(headings) do
+		api.nvim_buf_set_extmark(
+			ui.nav_buf,
+			ns, row - 1, 0,
+			{
+				end_col = #lines[row],
+				hl_group = "Title",
+			}
+		)
+	end
 
 	api.nvim_buf_set_extmark(
 		ui.nav_buf,
@@ -72,10 +112,10 @@ function M.render(ui, s)
 	end
 end
 
-function M.action_at(ui, s)
+function M.action_at(ui)
 	local row = api.nvim_win_get_cursor(ui.nav_win)[1]
 
-	return actions.list(s.item)[row - 3]
+	return ui.rows[row]
 end
 
 return M

@@ -1,68 +1,218 @@
+-- This module is responsible for all variety of toolchain-resolution related to artifact inspection
+
 local M = {}
 
--- Header readers only. A working readelf does not yet prove objdump target support
-local defaults = {
-	"readelf", "llvm-readelf",
-	"aarch64-none-linux-gnu-readelf", "aarch64-linux-gnu-readelf",
-	"aarch64-none-elf-readelf", "arm-none-eabi-readelf",
-	"riscv64-unknown-elf-readelf",
+local families = {
+	readelf = true,
+	objdump = true,
+	nm = true,
+	addr2line = true,
+	size = true,
+	strings = true,
 }
 
-function M.readers(opts)
-	local found, seen = {}, {}
-	local function add(name)
-		-- preserve the invocation name, e.g. llvm-readelf symlinked to llvm-readobj.
+local cross_prefixes = {
+	AArch64 = {
+		"aarch64-none-linux-gnu-",
+		"aarch64-linux-gnu-",
+		"aarch64-none-elf-",
+		"aarch64-elf-",
+	},
+
+	ARM = {
+		"arm-linux-gnueabihf-",
+		"arm-linux-gnueabi-",
+		"arm-none-eabi-",
+	},
+
+	["RISC-V"] = {
+		"riscv64-linux-gnu-",
+		"riscv64-unknown-elf-",
+		"riscv32-unknown-elf-",
+	},
+
+	["x86-64"] = {
+		"x86_64-linux-gnu-",
+		"x86_64-elf-",
+	},
+
+	i386 = {
+		"i686-linux-gnu-",
+		"i686-elf-",
+	},
+}
+
+local function configured(opts, family)
+	return (opts.tools or {})[family]
+	or (family == "readelf" and opts.readelf or nil)
+end
+
+local function native_target(machine)
+	local host = vim.uv.os_uname().machine
+
+	return (host == "x86_64" and (machine == "x86_64" or machine == "i386" ))
+	or (host == "aarch64" and machine == "AArch64")
+	or (host:match("^arm") and machine == "ARM")
+	or (host:match("^riscv") and machine == "RISC-V")
+end
+
+-- return ordered choices and the preferred automatic executable
+function M.candidates(item, family, opts)
+	assert(
+		families[family],
+		"Unknown tool family: " .. tostring(family)
+	)
+
+	opts = opts or {}
+
+	local machine = item and item.machine
+
+	local generic = family == "readelf" or family == "strings"
+
+	local native_ok = generic or native_target(machine)
+
+	local seen = {}
+	local found = {}
+	local preferred
+
+	local function add(name, automatic)
+		if not name then
+			return
+		end
+
 		local path = vim.fn.exepath(name)
-		if path ~= "" and not seen[path] then
-			seen[path] = true
+
+		if path == "" then
+			return
+		end
+
+		-- preserve invocation paths. as LLVM executables can be symlinks
+		-- whose names determine their behaviour
+		if not seen[path] then
 			found[#found + 1] = path
+			seen[path] = true
+		end
+
+		if automatic and not preferred then
+			preferred = path
 		end
 	end
 
-	if opts.readelf then
-		add(opts.readelf)
+	local function cross(target)
+		for _, prefix in ipairs(
+			(opts.prefixes or {})[target] or {}
+		) do
+			add(prefix .. family, true)
+		end
+
+		for _, prefix in ipairs(
+			cross_prefixes[target] or {}
+		) do
+			add(prefix .. family, true)
+		end
 	end
 
-	for _, name in ipairs(opts.readers or {}) do
-		add(name)
+	add(configured(opts, family), true)
+
+	-- compatibility with our existing readelf config
+	if family == "readelf" then
+		for _, reader in ipairs(opts.readers or {}) do
+			add(reader, true)
+		end
 	end
-	for _, name in ipairs(defaults) do
-		add(name)
+
+	if native_ok then
+		add(family, true)
+		add("llvm-" .. family, true)
+
+		if machine then
+			cross(machine)
+		end
+	else
+		if machine then
+			cross(machine)
+		end
+
+		add("llvm-" .. family, true)
+
+		-- manual fallback only for foreign targets
+		add(family, false)
 	end
+
+	if not machine then
+		local targets = vim.tbl_keys(cross_prefixes)
+
+		table.sort(targets)
+
+		for _, target in ipairs(targets) do
+			cross(target)
+		end
+	end
+
+	return found, preferred
+end
+
+-- the original readelf discovery API
+function M.readers(opts)
+	local found = M.candidates(nil, "readelf", opts)
+
 	return found
 end
 
+function M.resolve(item, family, opts)
+	opts = opts or {}
 
-function M.choose(opts, prompt, callback, select)
-	if not prompt and opts.readelf then
-		local path = vim.fn.exepath(opts.readelf)
+	local explicit = configured(opts, family)
+
+	if explicit then
+		local path = vim.fn.exepath(explicit)
+
 		if path == "" then
-			return callback(nil, "Configured reader unavailable: " .. opts.readelf)
+			return nil,
+			"Configured " .. family .. " unavailable: " .. explicit
 		end
-		return callback(path)
+
+		return path
 	end
 
-	local readers = M.readers(opts)
+	local choices, preferred = M.candidates(item, family, opts)
 
-	if #readers == 0 then
-		return callback(nil, "Cannot find readelf or llvm-readelf. Configure an executable path.")
+	if preferred then
+		return preferred
 	end
 
-	if prompt then
-		local picker = select or vim.ui.select
+	if #choices > 0 then
+		return nil,
+			"No matching cross-tool or LLVM " .. family
+			.. " found. Press t to try an installed executable manually."
+	end
 
-		picker(
-			readers,
-			{ prompt = "ELF reader (Enter / Esc)" },
-			function(choice)
-				if choice then
-					callback(choice)
-				end
+	return nil, "No executable found for " .. family .. ". Install or configure one."
+end
+
+function M.choose(item, family, opts, prompt, callback, select)
+	if not prompt then
+		return callback(M.resolve(item, family, opts))
+	end
+
+	local choices = M.candidates(item, family, opts)
+
+	if #choices == 0 then
+		return callback(nil, "No executable found for " .. family)
+	end
+
+	local picker = select or vim.ui.select
+
+	picker(
+		choices,
+		{ prompt = family .. " executable (Enter / Esc)", },
+		function(choice)
+			if choice then
+				callback(choice)
 			end
-		)
-	else
-		callback(readers[1])
-	end
+		end
+	)
+
 end
 
 return M

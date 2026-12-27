@@ -20,6 +20,8 @@ local function inspect(path, prompt, opts)
 	end
 
 	require("systems.artifacts.tools").choose(
+		item,
+		"readelf",
 		opts,
 		prompt,
 		function(reader, reason)

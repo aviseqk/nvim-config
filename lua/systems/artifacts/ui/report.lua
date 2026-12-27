@@ -63,12 +63,26 @@ function M.render(ui, s)
 				item.endian
 			)
 
-		lines[#lines + 1] = "Reader: " .. s.reader
+		lines[#lines + 1] = "Tool: " .. s.action.tool
+
+		lines[#lines + 1] =
+			"Reader: " .. (s.reader or "Unavailable")
+
 		lines[#lines + 1] = "Action: " .. s.action.name
 
 		lines[#lines + 1] =
 			"Arguments: "
 			.. table.concat(s.action.args, " ")
+
+		if s.value then
+			lines[#lines + 1] = "Input: " .. s.value
+
+			if s.argv then
+				lines[#lines + 1] =
+					"Command: "
+					.. table.concat(vim.tbl_map(vim.fn.shellescape, s.argv), " ")
+			end
+		end
 
 		lines[#lines + 1] =
 			"Keys: a = actions | Tab = switch pane | t = reader | r = refresh | q = close"
@@ -79,7 +93,10 @@ function M.render(ui, s)
 			lines[#lines + 1] = "Reading " .. s.action.name .. "..."
 
 		elseif s.error then
-			lines[#lines + 1] = "Failed to start reader"
+			lines[#lines + 1] = s.reader
+				and "Failed to start reader"
+				or "Tool unavailable"
+
 			append(lines, s.error)
 
 		elseif result then
@@ -132,7 +149,7 @@ function M.render(ui, s)
 		ns, 0, -1
 	)
 
-	for i = 1, math.min(#lines, 12) do
+	for i = 1, math.min(#lines, 16) do
 		local line = lines[i]
 		local group
 
@@ -150,6 +167,11 @@ function M.render(ui, s)
 		elseif line:match("^Output truncated")
 			or line:match("^Reader timed out") then
 			group = "DiagnosticWarn"
+
+		elseif line:match("^Failed to")
+			or line:match("^Reader failed")
+			or line == "Tool unavailable" then
+			group = "DiagnosticError"
 
 		elseif line:match("^Keys:") then
 			group = "Comment"

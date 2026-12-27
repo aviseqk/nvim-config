@@ -1,19 +1,33 @@
 -- State-management layer of the inspector
+-- it stores the selected action,
+-- executable associated with each family,
+-- previously supplied action parameters,
+-- constructed argument vector, the active subprocess and its result
+
+-- INFO: the selections in this state value are session-local,
+-- changing selections for one executable does not affect another executable
 
 local M = {}
 
 local actions = require("systems.artifacts.actions")
 local artifact = require("systems.artifacts.artifact")
 local runner = require("systems.artifacts.runner")
+local tools = require("systems.artifacts.tools")
 
-function M.new(item, reader, on_update)
+function M.new(item, reader, opts, on_update)
 	local s = {
 		item = item,
-		reader = reader,
 		action = actions.list(item)[1],
 		state = "idle",
 		generation = 0,
+
+		executables = {
+			readelf = reader,
+		},
+		inputs = {},
 	}
+
+	opts = opts or {}
 
 	local function cancel()
 		s.generation = s.generation + 1
@@ -30,7 +44,7 @@ function M.new(item, reader, on_update)
 		cancel()
 	end
 
-	function s.run(action, new_reader)
+	function s.run(action, new_reader, input)
 		if s.closed then
 			return
 		end
@@ -38,24 +52,81 @@ function M.new(item, reader, on_update)
 		-- reinspect the artifact incase it has been rebuilt
 		local updated, err = artifact.identify(s.item.path)
 
-		if not updated or updated.format ~= s.item.format then
+		if not updated
+			or updated.format ~= s.item.format
+			or updated.machine ~= s.item.machine then
 			vim.notify(
-				err or "Artifact format changed. Reopen the inspector.",
+				err or "Artifact format or architecture changed. Reopen the inspector.",
 				vim.log.levels.WARN
 			)
 			return
 		end
 
+		action = action or s.action
+
+		local value
+
+		if action and action.input then
+			value, err = actions.normalize(
+				action,
+				input or s.inputs[action.id]
+			)
+
+			if err then
+				vim.notify(err, vim.log.levels.WARN)
+				return
+			end
+		end
+
 		cancel()
 
 		s.item = updated
-		s.action = action or s.action
-		s.reader = new_reader or s.reader
-		s.result, s.error = nil, nil
+		s.action = action
 
-		-- Non-ELF artifacts currently provide a byte preview
+		s.result = nil
+		s.error = nil
+		s.reader = nil
+		s.argv = nil
+
+		s.value = value
+
+		-- Non-ELF artifacts currently provide a raw byte preview
 		if not s.action then
 			s.state = "ready"
+			on_update(s)
+			return
+		end
+
+		s.inputs[action.id] = value
+
+		local family = action.tool
+		local executable = new_reader or s.executables[family]
+
+		if not executable then
+			executable, err = tools.resolve(
+				s.item, family, opts
+			)
+		end
+
+		if not executable then
+			s.state = "error"
+			s.error = err
+
+			on_update(s)
+
+			return
+		end
+
+		s.executables[family] = executable
+		s.reader = executable
+
+		s.argv, err = actions.argv(
+			action, s.item, executable, value
+		)
+
+		if not s.argv then
+			s.state = "error"
+			s.error = err
 			on_update(s)
 			return
 		end
@@ -65,11 +136,10 @@ function M.new(item, reader, on_update)
 
 		local request = s.generation
 
-		local argv = actions.argv(
-			s.action, s.item, s.reader
-		)
+		s.job, err = runner.run(
+			s.argv,
 
-		s.job, err = runner.run(argv, function(result)
+			function(result)
 			-- Ignore results from closed or superseded requests
 			if s.closed or request ~= s.generation then
 				return
@@ -78,7 +148,11 @@ function M.new(item, reader, on_update)
 			s.job = nil
 			s.result = result
 
-			s.state = result.code == 0 and result.signal == 0 and "ready" or "error"
+			s.state =
+				result.code == 0
+				and result.signal == 0
+				and "ready"
+				or "error"
 
 			on_update(s)
 		end)

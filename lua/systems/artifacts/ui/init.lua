@@ -20,6 +20,7 @@ function M.open(item, reader, opts)
 	local s = require("systems.artifacts.session").new(
 		item,
 		reader,
+		opts,
 		function(state)
 			if closing then
 				return
@@ -59,12 +60,12 @@ function M.open(item, reader, opts)
 		end
 	end
 
-	local function run(action, new_reader)
+	local function run(action, new_reader, input)
 		if closing then
 			return
 		end
 
-		s.run(action, new_reader)
+		s.run(action, new_reader, input)
 
 		if layout.owns(ui.report_win, ui.report_buf) then
 			api.nvim_win_set_cursor(
@@ -81,6 +82,8 @@ function M.open(item, reader, opts)
 		end
 
 		tools.choose(
+			s.item,
+			s.action.tool,
 			opts or {},
 			true,
 			function(choice, err)
@@ -136,7 +139,7 @@ function M.open(item, reader, opts)
 		if s.action then
 			vim.keymap.set("n", "t", choose_reader, {
 				buffer = buf,
-				desc = "Choose ELF reader",
+				desc = "Choose tool executable",
 			})
 		end
 	end
@@ -165,11 +168,47 @@ function M.open(item, reader, opts)
 	})
 
 	vim.keymap.set("n", "<CR>", function()
-		local action = navigation.action_at(ui, s)
+		local action = navigation.action_at(ui)
 
-		if action then
-			run(action)
+		if not action then
+			return
 		end
+
+		-- operations that do not require user input
+		if not action.input then
+			run(action)
+			return
+		end
+
+		-- parameterized inspection operations
+		local generation = s.generation
+
+		vim.ui.input({
+			prompt = action.input == "address"
+				and "ELF address (hex): "
+				or "ELF section: ",
+
+			default = s.inputs[action.id]
+				or (action.input == "section" and ".text" or ""),
+		}, function(value)
+			if closing
+				or value == nil
+				or generation ~= s.generation then
+				return
+			end
+
+			local normalized, err =
+				require("systems.artifacts.actions").normalize(
+					action, value
+				)
+
+			if err then
+				vim.notify(err, vim.log.levels.WARN)
+				return
+			end
+
+			run(action, nil, normalized)
+		end)
 	end, {
 		buffer = ui.nav_buf,
 		desc = "Inspect selected action",

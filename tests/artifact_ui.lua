@@ -84,7 +84,20 @@ key("a")
 
 assert(vim.bo.filetype == "artifactnav")
 
-api.nvim_win_set_cursor(0, { 6, 0 })
+local row
+
+for nr, line in ipairs(
+	api.nvim_buf_get_lines(0, 0, -1, false)
+) do
+	if line:match("^%s*>?%s*(.-)%s*$") == "Section headers" then
+		row = nr
+		break
+	end
+end
+
+assert(row, "Section headers action not found")
+
+api.nvim_win_set_cursor(0, { row, 0 })
 
 key("<CR>")
 

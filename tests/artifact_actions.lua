@@ -33,12 +33,23 @@ local function choose(id)
 
 	local list = actions.list({ format = "elf" })
 
-	for i, action in ipairs(list) do
+	for _, action in ipairs(list) do
 		if action.id == id then
-			api.nvim_win_set_cursor(
-				0,
-				{ i + 3, 0 }
-			)
+			local label = action.label or action.name
+			local row
+
+			for nr, line in ipairs(
+				api.nvim_buf_get_lines(0, 0, -1, false)
+			) do
+				if line:match("^%s*>?%s*(.-)%s*$") == label then
+					row = nr
+					break
+				end
+			end
+
+			assert(row, "Missing navigation row: " .. label)
+
+			api.nvim_win_set_cursor(0, { row, 0 })
 
 			api.nvim_feedkeys(
 				vim.keycode("<CR>"),
@@ -59,7 +70,13 @@ local path = "/usr/bin/ls"
 
 local item = assert(artifact.identify(path))
 
-local available = actions.list(item)
+local available = vim.tbl_filter(
+	function(action)
+		return action.tool == "readelf"
+			and not action.input
+	end,
+	actions.list(item)
+)
 
 assert(#available == 9)
 assert(available[1].id == "header")
