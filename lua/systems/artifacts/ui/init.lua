@@ -62,12 +62,52 @@ function M.open(item, reader, opts)
 		end
 	end
 
+	local function remember_view()
+		if layout.owns(ui.report_win, ui.report_buf) then
+			s.remember_view(
+				api.nvim_win_call(ui.report_win, function()
+					return vim.fn.winsaveview()
+				end)
+			)
+		end
+	end
+
+	local function move_history(delta)
+		if closing then
+			return
+		end
+
+		remember_view()
+
+		local entry = s.move_history(delta)
+
+		if not entry then
+			return
+		end
+
+		focus(ui.report_win, ui.report_buf)
+
+		if layout.owns(ui.report_win, ui.report_buf) then
+			api.nvim_win_call(ui.report_win, function()
+				if entry.view then
+					vim.fn.winrestview(entry.view)
+				else
+					api.nvim_win_set_cursor(ui.report_win, { 1, 0 })
+				end
+			end)
+		end
+	end
+
 	local function run(action, new_reader, input, context)
 		if closing then
 			return
 		end
 
-		s.run(action, new_reader, input, context)
+		remember_view()
+
+		if not s.run(action, new_reader, input, context) then
+			return
+		end
 
 		if layout.owns(ui.report_win, ui.report_buf) then
 			api.nvim_win_set_cursor(
@@ -139,6 +179,30 @@ function M.open(item, reader, opts)
 		end, {
 			buffer = buf,
 			desc = "Refresh inspection",
+		})
+
+		vim.keymap.set("n", "<C-o>", function()
+			move_history(-1)
+		end, {
+			buffer = buf,
+			silent = true,
+			desc = "Previous inspection",
+		})
+
+		vim.keymap.set("n", "[h", function()
+			move_history(-1)
+		end, {
+			buffer = buf,
+			silent = true,
+			desc = "Previous inspection",
+		})
+
+		vim.keymap.set("n", "]h", function()
+			move_history(1)
+		end, {
+			buffer = buf,
+			silent = true,
+			desc = "Next inspection",
 		})
 
 		if s.action then

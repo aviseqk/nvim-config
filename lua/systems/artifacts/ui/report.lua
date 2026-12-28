@@ -32,6 +32,14 @@ function M.render(ui, s)
 		"Size: " .. item.size .. " bytes",
 	}
 
+	lines[#lines + 1] = ("History: %d/%d%s"):format(
+		s.history.index,
+		#s.history.entries,
+		s.pending_history and " (running)" or ""
+	)
+
+	lines[#lines + 1] = "History keys: Ctrl-o / [h = back / ]h = forward"
+
 	-- Raw binary and archive preview
 	if not s.action then
 		lines[#lines + 1] =

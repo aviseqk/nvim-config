@@ -3,6 +3,7 @@
 -- executable associated with each family,
 -- previously supplied action parameters,
 -- constructed argument vector, the active subprocess and its result
+-- history of traversed tools and reports within a single artifact session report
 
 -- INFO: the selections in this state value are session-local,
 -- changing selections for one executable does not affect another executable
@@ -13,6 +14,12 @@ local actions = require("systems.artifacts.actions")
 local artifact = require("systems.artifacts.artifact")
 local runner = require("systems.artifacts.runner")
 local tools = require("systems.artifacts.tools")
+local history = require("systems.artifacts.history")
+
+-- Report state retained in each history entry
+local snapshot_fields = {
+	"item", "action", "state", "context", "result", "error", "reader", "argv", "value",
+}
 
 function M.new(item, reader, opts, on_update)
 	local s = {
@@ -25,6 +32,7 @@ function M.new(item, reader, opts, on_update)
 			readelf = reader,
 		},
 		inputs = {},
+		history = history.new(16),
 	}
 
 	opts = opts or {}
@@ -42,6 +50,8 @@ function M.new(item, reader, opts, on_update)
 	function s.close()
 		s.closed = true
 		cancel()
+
+		s.history.clear()
 	end
 
 	function s.is_current()
@@ -51,10 +61,89 @@ function M.new(item, reader, opts, on_update)
 		)
 	end
 
+	-- record a completed report, incl an error report
+	local function finish()
+		local entry = {}
+
+		for _, field in ipairs(snapshot_fields) do
+			entry[field] = s[field]
+		end
+
+		s.history.record(
+			entry,
+			s.pending_history == "replace"
+		)
+
+		s.pending_history = nil
+		on_update(s)
+	end
+
+	-- save the report window's cursor and scroll position
+	function s.remember_view(view)
+		local entry = s.history.current()
+
+		if entry and not s.pending_history then
+			entry.view = view
+		end
+	end
+
+	-- restore a cached report without executing the prev tool
+	function s.move_history(delta)
+		if s.closed then
+			return nil
+		end
+
+		if not s.is_current() then
+			vim.notify(
+				"Artifact changed. Run a fresh inspection before navigating history.",
+				vim.log.levels.WARN
+			)
+
+			return nil
+		end
+
+		local entry
+		
+		if s.pending_history then
+			-- going back while a command is running restores the last completed report
+			if delta > 0 then
+				vim.notify(
+					"Inspection running. Go back to cancel it.",
+					vim.log.levels.INFO
+				)
+
+				return nil
+			end
+			entry = s.history.current()
+
+		else
+			entry = s.history.step(delta)
+		end
+
+		if not entry then
+			vim.notify("No report in that history direction", vim.log.levels.INFO)
+
+			return nil
+		end
+
+		cancel()
+
+		s.pending_history = nil
+
+		for _, field in ipairs(snapshot_fields) do
+			s[field] = entry[field]
+		end
+
+		on_update(s)
+		return entry
+	end
+
 	function s.run(action, new_reader, input, context)
 		if s.closed then
 			return
 		end
+
+		local explicit_action = action ~= nil
 
 		-- reinspect the artifact incase it has been rebuilt
 		local updated, err = artifact.identify(s.item.path)
@@ -88,9 +177,19 @@ function M.new(item, reader, opts, on_update)
 		local value
 
 		if action and action.input then
+			local raw_input = input
+
+			if raw_input == nil then
+				if explicit_action then
+					raw_input = s.inputs[action.id]
+				else
+					raw_input = s.value
+				end
+			end
+
 			value, err = actions.normalize(
 				action,
-				input or s.inputs[action.id]
+				raw_input
 			)
 
 			if err then
@@ -99,7 +198,21 @@ function M.new(item, reader, opts, on_update)
 			end
 		end
 
+		-- new analysis pushes a new history entry, refresh and executable section replaces it.
+		local mode = explicit_action and "push"
+			or s.pending_history or "replace"
+
+		-- cached results belong to a particular artifact identity
+		if not artifact.same(s.item, updated) then
+			s.history.clear()
+			mode = "push"
+		end
+
+		local previous_reader = not explicit_action and s.reader or nil
+
 		cancel()
+
+		s.pending_history = mode
 
 		s.item = updated
 		s.action = action
@@ -112,7 +225,7 @@ function M.new(item, reader, opts, on_update)
 		-- Non-ELF artifacts currently provide a raw byte preview
 		if not s.action then
 			s.state = "ready"
-			on_update(s)
+			finish()
 			return
 		end
 
@@ -131,19 +244,23 @@ function M.new(item, reader, opts, on_update)
 			s.state = "error"
 			s.error = err
 
-			on_update(s)
-
-			return
+			finish()
+			return true
 		end
 
-		s.executables[family] = executable
+		if new_reader or explicit_action
+			or not s.executables[family] then
+
+			s.executables[family] = executable
+		end
+
 		s.reader = executable
 
 		local request = s.generation
 
 		local function fail(reason)
 			s.state, s.error = "error", reason
-			on_update(s)
+			finish()
 		end
 
 		local function launch(argv, done)
@@ -193,7 +310,7 @@ function M.new(item, reader, opts, on_update)
 					and result.signal == 0
 					and "ready" or "error"
 
-				on_update(s)
+					finish()
 			end)
 		end
 
@@ -224,6 +341,8 @@ function M.new(item, reader, opts, on_update)
 		else
 			execute()
 		end
+
+		return true
 	end
 
 	return s
