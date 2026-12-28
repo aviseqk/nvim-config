@@ -57,7 +57,7 @@ function M.render(ui, s)
 			ui.rows[row] = action
 
 			if selected then
-				action = row
+				active = row
 			end
 		end
 	end
@@ -71,6 +71,9 @@ function M.render(ui, s)
 	if s.action then
 		lines[#lines + 1] = "  Enter  Select"
 		lines[#lines + 1] = "  t      Tool executable"
+		lines[#lines + 1] = "  ga     Find action"
+		lines[#lines + 1] = "  gs     Find symbol"
+		lines[#lines + 1] = "  gS     Find section"
 	end
 
 	lines[#lines + 1] = "  Tab    Switch pane"

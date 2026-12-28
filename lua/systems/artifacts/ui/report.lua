@@ -108,6 +108,8 @@ function M.render(ui, s)
 
 		lines[#lines + 1] = "Enter: analyze selected output row / open source"
 
+		lines[#lines + 1] = "Search: ga = actions | gs = symbols | gS = sections"
+
 		local result = s.result
 
 		if s.state == "running" then

@@ -10,14 +10,31 @@ local report = require("systems.artifacts.ui.report")
 local picker = require("systems.artifacts.ui.picker")
 local actions = require("systems.artifacts.actions")
 local analysis = require("systems.artifacts.analysis")
-
+local artifact = require("systems.artifacts.artifact")
+local index = require("systems.artifacts.index")
+local search = require("systems.artifacts.ui.search")
 local tools = require("systems.artifacts.tools")
+
 
 function M.open(item, reader, opts)
 	local ui = layout.open()
 
 	local closing = false
 	local last_action
+
+	local indexes= {}
+	local cancel_load
+	local ticket = 0
+
+	local function cancel_index()
+		ticket = ticket + 1
+
+		if cancel_load then
+			cancel_load()
+
+			cancel_load = nil
+		end
+	end
 
 	local s = require("systems.artifacts.session").new(
 		item,
@@ -49,6 +66,9 @@ function M.open(item, reader, opts)
 
 		closing = true
 
+		cancel_index()
+		indexes = {}
+
 		s.close()
 
 		vim.schedule(function()
@@ -77,6 +97,8 @@ function M.open(item, reader, opts)
 			return
 		end
 
+		cancel_index()
+
 		remember_view()
 
 		local entry = s.move_history(delta)
@@ -103,10 +125,19 @@ function M.open(item, reader, opts)
 			return
 		end
 
+		cancel_index()
+
 		remember_view()
+
+		local old_item = s.item
 
 		if not s.run(action, new_reader, input, context) then
 			return
+		end
+
+		-- release old indexes after accepting a changed artifact
+		if not artifact.same(old_item, s.item) then
+			indexes = {}
 		end
 
 		if layout.owns(ui.report_win, ui.report_buf) then
@@ -119,6 +150,8 @@ function M.open(item, reader, opts)
 	end
 
 	local function choose_reader()
+		cancel_index()
+
 		if not s.action then
 			return
 		end
@@ -146,6 +179,261 @@ function M.open(item, reader, opts)
 			picker.select
 		)
 	end
+
+	local function select_action(action)
+		cancel_index()
+
+		if not action then
+			return
+		end
+
+		-- Operations that do not require user input.
+		if not action.input then
+			run(action)
+			return
+		end
+
+		local generation = s.generation
+
+		local prompts = {
+			address = "ELF address (hex): ",
+			section = "ELF section: ",
+			symbol = "Raw ELF symbol: ",
+			range = "Start stop (hex, stop exclusive): ",
+		}
+
+		vim.ui.input({
+			prompt = prompts[action.input],
+
+			default = s.inputs[action.id]
+				or (action.input == "section" and ".text" or ""),
+		}, function(value)
+			if closing
+				or value == nil
+				or generation ~= s.generation then
+
+				return
+			end
+
+			local normalized, err = actions.normalize(
+				action,
+				value
+			)
+
+			if err then
+				vim.notify(err, vim.log.levels.WARN)
+				return
+			end
+
+			run(action, nil, normalized)
+		end)
+	end
+
+	local function open_actions()
+		cancel_index()
+
+		local generation = s.generation
+
+		search.open(actions.list(s.item), {
+			prompt = "Find inspection action",
+
+			format_item = function(action)
+				return action.group
+					.. " / "
+					.. action.name
+					.. " ["
+					.. action.tool
+					.. "]"
+			end,
+
+			search_text = function(action)
+				return (
+					action.group
+					.. " "
+					.. action.name
+					.. " "
+					.. action.tool
+				):lower()
+			end,
+		}, function(action)
+			if not closing and generation == s.generation then
+				select_action(action)
+			end
+		end)
+	end
+
+	local function open_index(kind)
+		cancel_index()
+
+		if not s.is_current() then
+			vim.notify(
+				"Artifact changed. Refresh before searching.",
+				vim.log.levels.WARN
+			)
+
+			return
+		end
+
+		local item = s.item
+		local generation = s.generation
+		local request = ticket
+		local origin = api.nvim_get_current_win()
+
+		local reader, err = s.executables.readelf, nil
+
+		if not reader then
+			reader, err = tools.resolve(
+				item,
+				"readelf",
+				opts or {}
+			)
+		end
+
+		if not reader then
+			vim.notify(err, vim.log.levels.WARN)
+			return
+		end
+
+		local function valid()
+			return not closing
+				and generation == s.generation
+				and request == ticket
+		end
+
+		local function show(rows)
+			-- Do not steal focus from another editor window.
+			if not valid()
+				or api.nvim_get_current_win() ~= origin then
+
+				return
+			end
+
+			search.open(rows, {
+				prompt = "Find ELF " .. kind,
+
+				format_item = function(row)
+					return index.label(kind, row)
+				end,
+
+				search_text = function(row)
+					return row.search
+				end,
+			}, function(row)
+				if not valid() or not s.is_current() then
+					vim.notify(
+						"Artifact or inspection changed. Search again.",
+						vim.log.levels.WARN
+					)
+
+					return
+				end
+
+				local ctx
+				local choices
+
+				if kind == "symbols" then
+					ctx = index.context(item, row)
+
+					if ctx then
+						choices = analysis.choices(ctx)
+					end
+
+				else
+					ctx = {
+						item = item,
+						from = "section_index",
+						symbol = row.name,
+						address = row.address,
+					}
+
+					choices = index.section_choices(row)
+				end
+
+				if not choices or #choices == 0 then
+					vim.notify(
+						"No supported inspection for this entry",
+						vim.log.levels.INFO
+					)
+
+					return
+				end
+
+				picker.select(choices, {
+					prompt = "Analyze " .. row.name,
+
+					format_item = function(choice)
+						return choice.label
+					end,
+				}, function(choice)
+					if not valid() or not s.is_current() then
+						vim.notify(
+							"Artifact or inspection changed. Search again.",
+							vim.log.levels.WARN
+						)
+
+						return
+					end
+
+					local action = actions.by_id(
+						item,
+						choice.id
+					)
+
+					if action then
+						run(
+							action,
+							nil,
+							choice.input,
+							ctx
+						)
+					end
+				end)
+			end)
+		end
+
+		-- Reuse the index only if artifact identity and
+		-- the selected readelf implementation match.
+		local cached = indexes[kind]
+
+		if cached
+			and cached.reader == reader
+			and artifact.same(cached.item, item) then
+
+			show(cached.rows)
+
+			return
+		end
+
+		vim.notify("Indexing ELF " .. kind .. "...")
+
+		cancel_load = index.load(
+			item,
+			kind,
+			reader,
+			function(rows, reason)
+				if not valid() then
+					return
+				end
+
+				cancel_load = nil
+
+				if not rows then
+					vim.notify(reason, vim.log.levels.WARN)
+					return
+				end
+
+				indexes[kind] = {
+					item = item,
+					reader = reader,
+					rows = rows,
+				}
+
+				show(rows)
+			end
+		)
+	end
+
+
 
 	-- shared mappings and lifecycle management
 	for _, pair in ipairs({
@@ -210,6 +498,25 @@ function M.open(item, reader, opts)
 				buffer = buf,
 				desc = "Choose tool executable",
 			})
+
+			vim.keymap.set("n", "ga", open_actions, {
+				buffer = buf,
+				desc = "Search inspection actions",
+			})
+
+			vim.keymap.set("n", "gs", function()
+				open_index("symbols")
+			end, {
+				buffer = buf,
+				desc = "Search ELF symbols",
+			})
+
+			vim.keymap.set("n", "gS", function()
+				open_index("sections")
+			end, {
+				buffer = buf,
+				desc = "Search ELF sections",
+			})
 		end
 	end
 
@@ -237,49 +544,7 @@ function M.open(item, reader, opts)
 	})
 
 	vim.keymap.set("n", "<CR>", function()
-		local action = navigation.action_at(ui)
-
-		if not action then
-			return
-		end
-
-		-- operations that do not require user input
-		if not action.input then
-			run(action)
-			return
-		end
-
-		-- parameterized inspection operations
-		local generation = s.generation
-
-		local prompts = {
-			address = "ELF address (hex): ",
-			section = "ELF section: ",
-			symbol = "Raw ELF symbol: ",
-			range = "Start stop (hex, stop exclusive): ",
-		}
-
-		vim.ui.input({
-			prompt = prompts[action.input],
-
-			default = s.inputs[action.id]
-				or (action.input == "section" and ".text" or ""),
-		}, function(value)
-			if closing
-				or value == nil
-				or generation ~= s.generation then
-				return
-			end
-
-			local normalized, err = actions.normalize(action, value)
-
-			if err then
-				vim.notify(err, vim.log.levels.WARN)
-				return
-			end
-
-			run(action, nil, normalized)
-		end)
+		select_action(navigation.action_at(ui))
 	end, {
 		buffer = ui.nav_buf,
 		desc = "Inspect selected action",
