@@ -62,6 +62,20 @@ function M.open()
 
 	M.configure(report_win, " Artifact Inspector")
 
+	-- Tab synchronization may have opened a file explorer while creating the inspector tab.
+	-- Remove it only from this dedicated tab.
+	local tab = api.nvim_get_current_tabpage()
+
+	for _, win in ipairs(api.nvim_tabpage_list_wins(tab)) do
+	    if win ~= report_win then
+		local buf = api.nvim_win_get_buf(win)
+
+		if vim.bo[buf].filetype == "NvimTree" then
+		    api.nvim_win_close(win, false)
+		end
+	    end
+	end
+
 	-- Create the navigation sidebar
 	local nav_buf = M.buffer("artifactnav")
 
