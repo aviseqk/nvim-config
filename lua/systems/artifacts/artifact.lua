@@ -37,6 +37,16 @@ function M.identify(path)
 		return nil, open_err
 	end
 
+	local opened, fstat_err = uv.fs_fstat(fd)
+
+	if not opened or opened.type ~= "file" then
+		uv.fs_close(fd)
+
+		return nil, fstat_err or "Expected a regular file"
+	end
+
+	stat = opened
+
 	local bytes, read_err = uv.fs_read(fd, 64, 0)
 	uv.fs_close(fd)
 	if not bytes then
@@ -46,7 +56,21 @@ function M.identify(path)
 		return nil, "Empty artifact: " .. absolute
 	end
 
-	local item = { path = absolute, size = stat.size, bytes = bytes, format = "unknown" }
+	local item = {
+		path = absolute,
+		size = stat.size,
+		bytes = bytes,
+		format = "unknown",
+
+		identity = {
+			dev = stat.dev,
+			ino = stat.ino,
+			size = stat.size,
+			mtime = stat.mtime,
+			ctime = stat.ctime,
+		},
+	}
+
 	if bytes:sub(1, 4) ~= "\127ELF" then
 		if bytes:sub(1, 8) == "!<arch>\n" or bytes:sub(1, 8) == "!<thin>\n" then
 			item.format = "archive"
@@ -68,12 +92,25 @@ function M.identify(path)
 	-- e_machine is a 16-bit value at byte offset 18 in both ELF classes, so
 	local a, b = bytes:byte(19, 20)
 	local machine = data == 1 and (a + 256 * b) or (256 * a + b)
+	local t1, t2 = bytes:byte(17, 18)
+
+	item.elf_type =
+		data == 1 and (t1 + 256 * t2)
+		or (256 * t1 + t2)
+
 	item.format = "elf"
 	item.class = class == 1 and "ELF32" or "ELF64"
 	item.endian = data == 1 and "little" or "big"
 	item.machine = machines[machine] or ("EM_" .. machine)
 
 	return item
+end
+
+function M.same(a, b)
+	return a ~= nil
+		and b ~= nil
+		and a.path == b.path
+		and vim.deep_equal(a.identity, b.identity)
 end
 
 return M

@@ -129,7 +129,7 @@ local function test()
 		by_id[action.id] = action
 	end
 
-	assert(#actions.list(item) == 21)
+	assert(#actions.list(item) == 23)
 
 	local nm = assert(tools.resolve(item, "nm", {}))
 
@@ -176,28 +176,59 @@ local function test()
 	assert(argv[#argv] == "0xffff800080000000")
 	assert(argv[#argv - 1] == item.path)
 
-	-- Exercise every action using the native fixture.
-	-- Additionally test LLVM whenever it is available.
+	-- Exercise every action against the native fixture and optional LLVM.
 	for _, action in ipairs(actions.list(item)) do
 		local exe = assert(
 			tools.resolve(item, action.tool, {})
 		)
 
-		local value = action.input == "address"
-			and address
-			or action.input == "section"
-				and ".text"
-			or nil
+		local inputs = {
+			address = address,
+			section = ".text",
+			symbol = "fixture_probe",
 
-		local out = execute(assert(
-			actions.argv(action, item, exe, value)
-		))
+			range = address .. " " .. assert(
+				require("systems.artifacts.analysis").add(
+					address,
+					"40"
+				)
+			),
+		}
+
+		local value = inputs[action.input]
+
+		local function argv(tool)
+			local flavor
+
+			if action.id == "disasm_symbol" then
+				flavor = assert(
+					actions.objdump_flavor(
+						execute({ tool, "--version" })
+					)
+				)
+			end
+
+			return assert(
+				actions.argv(
+					action,
+					item,
+					tool,
+					value,
+					flavor
+				)
+			)
+		end
+
+		local out = execute(argv(exe))
+
+		if action.id == "disasm_symbol"
+			or action.id == "disasm_range" then
+
+			assert(out:find("fixture_probe", 1, true), out)
+		end
 
 		if action.id == "addr2line" then
-			assert(
-				out:find("fixture.c:", 1, true),
-				out
-			)
+			assert(out:find("fixture.c:", 1, true), out)
 		end
 
 		if action.id == "strings" then
@@ -211,9 +242,16 @@ local function test()
 			vim.fn.exepath("llvm-" .. action.tool)
 
 		if llvm ~= "" and llvm ~= exe then
-			local llvm_out = execute(assert(
-				actions.argv(action, item, llvm, value)
-			))
+			local llvm_out = execute(argv(llvm))
+
+			if action.id == "disasm_symbol"
+				or action.id == "disasm_range" then
+
+				assert(
+					llvm_out:find("fixture_probe", 1, true),
+					llvm_out
+				)
+			end
 
 			if action.id == "addr2line" then
 				assert(
@@ -341,4 +379,4 @@ vim.fn.delete(dir, "rf")
 
 assert(ok, err)
 
-print("Artifact multi-tool tests passed (21 actions)")
+print("Artifact multi-tool tests passed (23 actions)")

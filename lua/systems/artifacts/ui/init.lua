@@ -8,6 +8,8 @@ local layout = require("systems.artifacts.ui.layout")
 local navigation = require("systems.artifacts.ui.navigation")
 local report = require("systems.artifacts.ui.report")
 local picker = require("systems.artifacts.ui.picker")
+local actions = require("systems.artifacts.actions")
+local analysis = require("systems.artifacts.analysis")
 
 local tools = require("systems.artifacts.tools")
 
@@ -60,12 +62,12 @@ function M.open(item, reader, opts)
 		end
 	end
 
-	local function run(action, new_reader, input)
+	local function run(action, new_reader, input, context)
 		if closing then
 			return
 		end
 
-		s.run(action, new_reader, input)
+		s.run(action, new_reader, input, context)
 
 		if layout.owns(ui.report_win, ui.report_buf) then
 			api.nvim_win_set_cursor(
@@ -81,13 +83,16 @@ function M.open(item, reader, opts)
 			return
 		end
 
+		local generation = s.generation
+
 		tools.choose(
 			s.item,
 			s.action.tool,
 			opts or {},
 			true,
 			function(choice, err)
-				if closing then
+				if closing
+					or generation ~= s.generation then
 					return
 				end
 
@@ -183,10 +188,15 @@ function M.open(item, reader, opts)
 		-- parameterized inspection operations
 		local generation = s.generation
 
+		local prompts = {
+			address = "ELF address (hex): ",
+			section = "ELF section: ",
+			symbol = "Raw ELF symbol: ",
+			range = "Start stop (hex, stop exclusive): ",
+		}
+
 		vim.ui.input({
-			prompt = action.input == "address"
-				and "ELF address (hex): "
-				or "ELF section: ",
+			prompt = prompts[action.input],
 
 			default = s.inputs[action.id]
 				or (action.input == "section" and ".text" or ""),
@@ -197,10 +207,7 @@ function M.open(item, reader, opts)
 				return
 			end
 
-			local normalized, err =
-				require("systems.artifacts.actions").normalize(
-					action, value
-				)
+			local normalized, err = actions.normalize(action, value)
 
 			if err then
 				vim.notify(err, vim.log.levels.WARN)
@@ -212,6 +219,140 @@ function M.open(item, reader, opts)
 	end, {
 		buffer = ui.nav_buf,
 		desc = "Inspect selected action",
+	})
+
+	local function analyze_row()
+		if not s.action
+			or s.state ~= "ready"
+			or not s.result
+			or s.result.stdout_error then
+
+			return
+		end
+
+		local first = ui.output_first
+		local last = ui.output_last
+
+		-- ensure the report has valid output boundaries
+		if type(first) ~= "number"
+			or type(last) ~= "number" then
+
+			return
+		end
+
+		local row = api.nvim_win_get_cursor(ui.report_win)[1]
+
+		-- only actual tool output rows are actionable
+		if row < first or row > last then
+			return
+		end
+
+		local line = api.nvim_buf_get_lines(ui.report_buf, row - 1, row, false)[1]
+
+		if not line then
+			return
+		end
+
+		-- prevent following old addresses after a rebuild
+		if not s.is_current() then
+			vim.notify(
+				"Artifact changed. Refresh before following an output row.",
+				vim.log.levels.WARN
+			)
+
+			return
+		end
+
+		-- ET_EXEC and ET_DYN use linked address
+		-- ET_REL may contain overlapping section-relative addresses
+		if s.item.elf_type ~= 2
+			and s.item.elf_type ~= 3 then
+
+			vim.notify(
+				"Connected address analysis requires a linked ELF (EXEC or DYN)",
+				vim.log.levels.WARN
+			)
+
+			return
+		end
+
+		-- follow a source location from addr2line
+		if s.action.id == "addr2line" then
+			local path, lnum = analysis.source(line)
+
+			if not path then
+				vim.notify(
+					"No accessible absolute source location on this row",
+					vim.log.levels.WARN
+				)
+
+				return
+			end
+
+			local ok, err = pcall(vim.cmd.tabedit, {
+				args = { path },
+
+				magic = {
+					file = false,
+					bar = false,
+				},
+			})
+
+			if not ok then
+				vim.notify(tostring(err), vim.log.levels.WARN)
+				return
+			end
+
+			if lnum <= api.nvim_buf_line_count(0) then
+				api.nvim_win_set_cursor(0, { lnum, 0 })
+			else
+				vim.notify(
+					"Source line no longer exists in this file",
+					vim.log.levels.WARN
+				)
+			end
+
+			return
+		end
+
+		-- extract a symbol or address from the current action
+		local ctx = analysis.selection(s.action, line)
+
+		if not ctx then
+			return
+		end
+
+		ctx.item = s.item
+
+		local generation = s.generation
+
+		picker.select(
+			analysis.choices(ctx),
+			{
+				prompt =
+					"Analyze " .. (ctx.symbol or ctx.address),
+
+				format_item = function(choice)
+					return choice.label
+				end,
+			},
+			function(choice)
+				if closing or generation ~= s.generation then
+					return
+				end
+
+				local action = actions.by_id(s.item, choice.id)
+
+				if action then
+					run(action, nil, choice.input, ctx)
+				end
+			end
+		)
+	end
+
+	vim.keymap.set("n", "<CR>", analyze_row, {
+		buffer = ui.report_buf,
+		desc = "Analyze output row or open source",
 	})
 
 	-- automatically run the initial inspection

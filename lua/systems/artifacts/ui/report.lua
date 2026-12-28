@@ -24,6 +24,8 @@ end
 function M.render(ui, s)
 	local item = s.item
 
+	ui.output_first, ui.output_last = nil, nil
+
 	local lines = {
 		"ARTIFACT INSPECTOR",
 		"File: " .. item.path,
@@ -84,8 +86,19 @@ function M.render(ui, s)
 			end
 		end
 
+		if s.context then
+			lines[#lines + 1] =
+				"From: " .. s.context.from
+				.. " | "
+				.. (s.context.symbol or "address")
+				.. " @ "
+				.. s.context.address
+		end
+
 		lines[#lines + 1] =
 			"Keys: a = actions | Tab = switch pane | t = reader | r = refresh | q = close"
+
+		lines[#lines + 1] = "Enter: analyze selected output row / open source"
 
 		local result = s.result
 
@@ -93,8 +106,8 @@ function M.render(ui, s)
 			lines[#lines + 1] = "Reading " .. s.action.name .. "..."
 
 		elseif s.error then
-			lines[#lines + 1] = s.reader
-				and "Failed to start reader"
+			lines[#lines + 1] =
+				s.reader and "Inspection failed"
 				or "Tool unavailable"
 
 			append(lines, s.error)
@@ -130,7 +143,18 @@ function M.render(ui, s)
 
 			lines[#lines + 1] = ""
 
+			ui.output_first = #lines + 1
+
 			append(lines, result.stdout)
+
+			ui.output_last = #lines
+
+			-- a truncated last row maybe incomplete
+			if result.stdout_truncated
+				and result.stdout:sub(-1) ~= "\n" then
+
+				ui.output_last = ui.output_last - 1
+			end
 
 			if result.stderr and result.stderr ~= "" then
 				lines[#lines + 1] = "Reader diagnostics:"
@@ -168,7 +192,7 @@ function M.render(ui, s)
 			or line:match("^Reader timed out") then
 			group = "DiagnosticWarn"
 
-		elseif line:match("^Failed to")
+		elseif line:match("^Inspection failed")
 			or line:match("^Reader failed")
 			or line == "Tool unavailable" then
 			group = "DiagnosticError"

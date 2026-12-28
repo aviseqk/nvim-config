@@ -44,7 +44,14 @@ function M.new(item, reader, opts, on_update)
 		cancel()
 	end
 
-	function s.run(action, new_reader, input)
+	function s.is_current()
+		return artifact.same(
+			s.item,
+			artifact.identify(s.item.path)
+		)
+	end
+
+	function s.run(action, new_reader, input, context)
 		if s.closed then
 			return
 		end
@@ -54,11 +61,25 @@ function M.new(item, reader, opts, on_update)
 
 		if not updated
 			or updated.format ~= s.item.format
-			or updated.machine ~= s.item.machine then
+			or updated.machine ~= s.item.machine
+			or updated.class ~= s.item.class
+			or updated.endian ~= s.item.endian
+			or updated.elf_type ~= s.item.elf_type then
 			vim.notify(
 				err or "Artifact format or architecture changed. Reopen the inspector.",
 				vim.log.levels.WARN
 			)
+			return
+		end
+
+		context = context or (not action and s.context or nil)
+
+		if context
+			and not artifact.same(context.item, updated) then
+
+			vim.notify("Artifact changed. Select a fresh symbol or address from a new report.",
+			vim.log.levels.WARN)
+
 			return
 		end
 
@@ -82,11 +103,9 @@ function M.new(item, reader, opts, on_update)
 
 		s.item = updated
 		s.action = action
+		s.context = context
 
-		s.result = nil
-		s.error = nil
-		s.reader = nil
-		s.argv = nil
+		s.result, s.error, s.reader, s.argv = nil, nil, nil, nil
 
 		s.value = value
 
@@ -120,51 +139,95 @@ function M.new(item, reader, opts, on_update)
 		s.executables[family] = executable
 		s.reader = executable
 
-		s.argv, err = actions.argv(
-			action, s.item, executable, value
-		)
-
-		if not s.argv then
-			s.state = "error"
-			s.error = err
-			on_update(s)
-			return
-		end
-
-		s.state = "running"
-		on_update(s)
-
 		local request = s.generation
 
-		s.job, err = runner.run(
-			s.argv,
+		local function fail(reason)
+			s.state, s.error = "error", reason
+			on_update(s)
+		end
 
-			function(result)
-			-- Ignore results from closed or superseded requests
-			if s.closed or request ~= s.generation then
+		local function launch(argv, done)
+			s.job, err = runner.run(argv, function(result)
+				if s.closed
+					or request ~= s.generation then
+					return
+				end
+
+				s.job = nil
+
+				if not s.is_current() then
+					fail("Artifact changed during inspection. Refresh or select a fresh action.")
+
+					return
+				end
+
+				done(result)
+			end)
+
+			if not s.job then
+				fail(err)
+			end
+		end
+
+		local function execute(flavor)
+			s.argv, err = actions.argv(
+				action,
+				s.item,
+				executable,
+				value,
+				flavor
+			)
+
+			if not s.argv then
+				fail(err)
 				return
 			end
 
-			s.job = nil
-			s.result = result
-
-			s.state =
-				result.code == 0
-				and result.signal == 0
-				and "ready"
-				or "error"
-
 			on_update(s)
-		end)
 
-		if not s.job then
-			s.state = "error"
-			s.error = err
+			launch(s.argv, function(result)
+				s.result = result
+
+				s.state =
+					result.code == 0
+					and result.signal == 0
+					and "ready" or "error"
+
+				on_update(s)
+			end)
+		end
+
+		s.state = "running"
+
+		if action.id == "disasm_symbol" then
 			on_update(s)
+
+			-- as GNU and LLVM both use different arguments
+			launch({
+				executable,
+				"--version",
+			}, function(result)
+				local flavor =
+					result.code == 0
+					and result.signal == 0
+					and actions.objdump_flavor(result.stdout or "")
+
+				if not flavor then
+					fail("Could not identify GNU or LLVM objdump for symbol disassembly.")
+
+					return
+				end
+
+				execute(flavor)
+			end)
+
+		else
+			execute()
 		end
 	end
 
 	return s
+
 end
 
 return M

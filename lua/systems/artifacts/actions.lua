@@ -2,6 +2,8 @@
 
 local M = {}
 
+local analysis = require("systems.artifacts.analysis")
+
 -- these operations use the common GNU/LLVM readelf command-line interface
 local elf_actions = {
 	-- for ELF structure
@@ -123,6 +125,22 @@ local elf_actions = {
 		args = { "-d" },
 		input = "section",
 	},
+	{
+		id = "disasm_symbol",
+		group = "Disassembly",
+		tool = "objdump",
+		name = "Disassemble symbol",
+		args = { "-d" },
+		input = "symbol",
+	},
+	{
+		id = "disasm_range",
+		group = "Disassembly",
+		tool = "objdump",
+		name = "Disassemble address range",
+		args = { "-d" },
+		input = "range",
+	},
 
 	-- for Debug information
 	{
@@ -196,21 +214,52 @@ function M.normalize(action, input)
 		return value
 	end
 
-	-- preserve 64-bit addresses exactly and safely
-	-- NOTE: never convert addresses through Lua numbers
-	local hex = value:gsub("^0[xX]", "")
+	if action.input == "symbol" then
+		if analysis.symbol(value) then
+			return value
+		end
 
-	if #hex == 0
-		or #hex > 16
-		or not hex:match("^[0-9a-fA-F]+$") then
-
-		return nil, "Enter a hexadecimal address(upto 16 digits)"
+		return nil,
+			"Enter a raw symbol name (no spaces or commas)"
 	end
 
-	return "0x" .. hex:lower()
+	if action.input == "range" then
+		return analysis.range(value)
+	end
+
+	if action.input == "address" then
+		local address = analysis.address(value)
+
+		if address then
+			return address
+		end
+
+		return nil,
+			"Enter a hexadecimal address (upto 16 digits)"
+	end
+
+	return nil, "Unknown inspection input type"
 end
 
-function M.argv(action, item, executable, input)
+function M.by_id(item, id)
+	for _, action in ipairs(M.list(item)) do
+		if action.id == id then
+			return action
+		end
+	end
+end
+
+function M.objdump_flavor(version)
+	if version:find("LLVM", 1, true) then
+		return "llvm"
+	end
+
+	if version:find("GNU objdump", 1, true) then
+		return "gnu"
+	end
+end
+
+function M.argv(action, item, executable, input, flavor)
 	local argv = { executable }
 
 	vim.list_extend(argv, action.args)
@@ -230,6 +279,34 @@ function M.argv(action, item, executable, input)
 	else
 		if action.id == "disasm_section" then
 			argv[#argv + 1] = "--section=" .. value
+
+		elseif action.id == "disasm_symbol" then
+			if flavor == "gnu" then
+				argv[#argv + 1] = "--disassemble=" .. value
+
+			elseif flavor == "llvm" then
+				argv[#argv + 1] = "--disassemble-symbols=" .. value
+
+			else
+				return nil, "Unknown objdump impl for symbol disassembly"
+			end
+
+		elseif action.id == "disasm_range" then
+			if type(value) ~= "string" then
+				return nil, "Missing disassembly address range"
+			end
+
+			local start, stop =
+				value:match("(%S+) (%S+)$")
+
+			if not start or not stop then
+				return nil, "Invalid disassembly address range"
+			end
+
+			vim.list_extend(argv, {
+				"--start-address=" .. start,
+				"--stop-address=" .. stop,
+			})
 
 		elseif action.id == "hex_section" then
 			argv[#argv + 1] = "--hex-dump=" .. value
