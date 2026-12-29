@@ -22,7 +22,7 @@ function M.open(item, reader, opts)
 	local closing = false
 	local last_action
 
-	local indexes= {}
+	local indexes = {}
 	local cancel_load
 	local ticket = 0
 
@@ -46,8 +46,8 @@ function M.open(item, reader, opts)
 			end
 
 			local id = state.action
-				and state.action.id
-				or "preview"
+			    and state.action.id
+			    or "preview"
 
 			-- redraw navigation only when selected action changes
 			if id ~= last_action then
@@ -165,13 +165,12 @@ function M.open(item, reader, opts)
 			true,
 			function(choice, err)
 				if closing
-					or generation ~= s.generation then
+				    or generation ~= s.generation then
 					return
 				end
 
 				if choice then
 					run(nil, choice)
-
 				elseif err then
 					vim.notify(err, vim.log.levels.WARN)
 				end
@@ -200,18 +199,21 @@ function M.open(item, reader, opts)
 			section = "ELF section: ",
 			symbol = "Raw ELF symbol: ",
 			range = "Start stop (hex, stop exclusive): ",
+			index = "ELF table index (decimal): ",
 		}
 
 		vim.ui.input({
-			prompt = prompts[action.input],
+			prompt =
+			    (action.id == "mem_offset" and "File offset (hex): ")
+			    or (action.id == "mem_bytes" and "File start stop (hex, stop exclusive): ")
+			    or prompts[action.input],
 
 			default = s.inputs[action.id]
-				or (action.input == "section" and ".text" or ""),
+			    or (action.input == "section" and ".text" or ""),
 		}, function(value)
 			if closing
-				or value == nil
-				or generation ~= s.generation then
-
+			    or value == nil
+			    or generation ~= s.generation then
 				return
 			end
 
@@ -239,11 +241,11 @@ function M.open(item, reader, opts)
 
 			format_item = function(action)
 				return action.group
-					.. " / "
-					.. action.name
-					.. " ["
-					.. action.tool
-					.. "]"
+				    .. " / "
+				    .. action.name
+				    .. " ["
+				    .. action.tool
+				    .. "]"
 			end,
 
 			search_text = function(action)
@@ -262,7 +264,7 @@ function M.open(item, reader, opts)
 		end)
 	end
 
-	local function open_index(kind)
+	local function open_index(kind, section_filter)
 		cancel_index()
 
 		if not s.is_current() then
@@ -296,20 +298,31 @@ function M.open(item, reader, opts)
 
 		local function valid()
 			return not closing
-				and generation == s.generation
-				and request == ticket
+			    and generation == s.generation
+			    and request == ticket
 		end
 
 		local function show(rows)
 			-- Do not steal focus from another editor window.
 			if not valid()
-				or api.nvim_get_current_win() ~= origin then
-
+			    or api.nvim_get_current_win() ~= origin then
 				return
 			end
 
+			if section_filter then
+				rows = vim.tbl_filter(function(row)
+					return row.section == section_filter
+				end, rows)
+			end
+
 			search.open(rows, {
-				prompt = "Find ELF " .. kind,
+				prompt =
+				    "Find ELF " .. kind
+				    .. (
+					    section_filter
+					    and (" in section " .. section_filter)
+					    or ""
+				    ),
 
 				format_item = function(row)
 					return index.label(kind, row)
@@ -337,7 +350,6 @@ function M.open(item, reader, opts)
 					if ctx then
 						choices = analysis.choices(ctx)
 					end
-
 				else
 					ctx = {
 						item = item,
@@ -396,9 +408,8 @@ function M.open(item, reader, opts)
 		local cached = indexes[kind]
 
 		if cached
-			and cached.reader == reader
-			and artifact.same(cached.item, item) then
-
+		    and cached.reader == reader
+		    and artifact.same(cached.item, item) then
 			show(cached.rows)
 
 			return
@@ -437,7 +448,7 @@ function M.open(item, reader, opts)
 
 	-- shared mappings and lifecycle management
 	for _, pair in ipairs({
-		{ ui.nav_win, ui.nav_buf },
+		{ ui.nav_win,    ui.nav_buf },
 		{ ui.report_win, ui.report_buf },
 	}) do
 		local win, buf = unpack(pair)
@@ -517,6 +528,18 @@ function M.open(item, reader, opts)
 				buffer = buf,
 				desc = "Search ELF sections",
 			})
+
+			vim.keymap.set("n", "gL", function()
+				if s.action.id == "mem_section"
+				    or s.action.id == "mem_symbols" then
+					open_index("symbols", s.value)
+				else
+					vim.notify("Open a section details or symbols report first")
+				end
+			end, {
+				buffer = buf,
+				desc = "Search symbols in current section",
+			})
 		end
 	end
 
@@ -552,10 +575,9 @@ function M.open(item, reader, opts)
 
 	local function analyze_row()
 		if not s.action
-			or s.state ~= "ready"
-			or not s.result
-			or s.result.stdout_error then
-
+		    or s.state ~= "ready"
+		    or not s.result
+		    or s.result.stdout_error then
 			return
 		end
 
@@ -564,8 +586,7 @@ function M.open(item, reader, opts)
 
 		-- ensure the report has valid output boundaries
 		if type(first) ~= "number"
-			or type(last) ~= "number" then
-
+		    or type(last) ~= "number" then
 			return
 		end
 
@@ -592,11 +613,29 @@ function M.open(item, reader, opts)
 			return
 		end
 
+		-- Structured reports carry explicit row links.
+		-- Do not parse their display text.
+		if s.action.structured then
+			local choice = s.result.links and s.result.links[row - first + 1]
+
+			if choice then
+				local action = actions.by_id(s.item, choice.id)
+
+				if action then
+					run(
+						action, nil, choice.input,
+						{ item = s.item, from = s.action.id, }
+					)
+				end
+			end
+
+			return
+		end
+
 		-- ET_EXEC and ET_DYN use linked address
 		-- ET_REL may contain overlapping section-relative addresses
 		if s.item.elf_type ~= 2
-			and s.item.elf_type ~= 3 then
-
+		    and s.item.elf_type ~= 3 then
 			vim.notify(
 				"Connected address analysis requires a linked ELF (EXEC or DYN)",
 				vim.log.levels.WARN
@@ -659,7 +698,7 @@ function M.open(item, reader, opts)
 			analysis.choices(ctx),
 			{
 				prompt =
-					"Analyze " .. (ctx.symbol or ctx.address),
+				    "Analyze " .. (ctx.symbol or ctx.address),
 
 				format_item = function(choice)
 					return choice.label

@@ -48,12 +48,12 @@ local function execute(argv)
 	end, 10))
 
 	assert(
-	result.code == 0 and result.signal == 0,
-	vim.inspect({
-		argv = argv,
-		result = result,
-	})
-)
+		result.code == 0 and result.signal == 0,
+		vim.inspect({
+			argv = argv,
+			result = result,
+		})
+	)
 
 	return result.stdout
 end
@@ -69,8 +69,7 @@ local function choose(action, input)
 		api.nvim_buf_get_lines(0, 0, -1, false)
 	) do
 		if line:match("^%s*>?%s*(.-)%s*$")
-			== (action.label or action.name) then
-
+		    == (action.label or action.name) then
 			row = nr
 			break
 		end
@@ -129,7 +128,11 @@ local function test()
 		by_id[action.id] = action
 	end
 
-	assert(#actions.list(item) == 23)
+	local external = vim.tbl_filter(function(action)
+		return not action.structured
+	end, actions.list(item))
+
+	assert(#external == 23)
 
 	local nm = assert(tools.resolve(item, "nm", {}))
 
@@ -177,7 +180,7 @@ local function test()
 	assert(argv[#argv - 1] == item.path)
 
 	-- Exercise every action against the native fixture and optional LLVM.
-	for _, action in ipairs(actions.list(item)) do
+	for _, action in ipairs(external) do
 		local exe = assert(
 			tools.resolve(item, action.tool, {})
 		)
@@ -222,8 +225,7 @@ local function test()
 		local out = execute(argv(exe))
 
 		if action.id == "disasm_symbol"
-			or action.id == "disasm_range" then
-
+		    or action.id == "disasm_range" then
 			assert(out:find("fixture_probe", 1, true), out)
 		end
 
@@ -239,14 +241,13 @@ local function test()
 		end
 
 		local llvm =
-			vim.fn.exepath("llvm-" .. action.tool)
+		    vim.fn.exepath("llvm-" .. action.tool)
 
 		if llvm ~= "" and llvm ~= exe then
 			local llvm_out = execute(argv(llvm))
 
 			if action.id == "disasm_symbol"
-				or action.id == "disasm_range" then
-
+			    or action.id == "disasm_range" then
 				assert(
 					llvm_out:find("fixture_probe", 1, true),
 					llvm_out
@@ -281,10 +282,10 @@ local function test()
 	assert(text():find("Input: .text", 1, true))
 
 	local first_objdump =
-		text():match("Reader: ([^\n]+)")
+	    text():match("Reader: ([^\n]+)")
 
 	local choices =
-		tools.candidates(item, "objdump", {})
+	    tools.candidates(item, "objdump", {})
 
 	if #choices > 1 then
 		key("t")

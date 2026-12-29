@@ -15,6 +15,7 @@ local artifact = require("systems.artifacts.artifact")
 local runner = require("systems.artifacts.runner")
 local tools = require("systems.artifacts.tools")
 local history = require("systems.artifacts.history")
+local memory = require("systems.artifacts.memory")
 
 -- Report state retained in each history entry
 local snapshot_fields = {
@@ -37,7 +38,15 @@ function M.new(item, reader, opts, on_update)
 
 	opts = opts or {}
 
+	local memory_cache = {}
+	local cancel_memory
+
 	local function cancel()
+		if cancel_memory then
+			cancel_memory()
+			cancel_memory = nil
+		end
+
 		s.generation = s.generation + 1
 
 		if s.job and not s.job:is_closing() then
@@ -52,6 +61,7 @@ function M.new(item, reader, opts, on_update)
 		cancel()
 
 		s.history.clear()
+		memory_cache = {}
 	end
 
 	function s.is_current()
@@ -103,7 +113,7 @@ function M.new(item, reader, opts, on_update)
 		end
 
 		local entry
-		
+
 		if s.pending_history then
 			-- going back while a command is running restores the last completed report
 			if delta > 0 then
@@ -115,7 +125,6 @@ function M.new(item, reader, opts, on_update)
 				return nil
 			end
 			entry = s.history.current()
-
 		else
 			entry = s.history.step(delta)
 		end
@@ -149,11 +158,11 @@ function M.new(item, reader, opts, on_update)
 		local updated, err = artifact.identify(s.item.path)
 
 		if not updated
-			or updated.format ~= s.item.format
-			or updated.machine ~= s.item.machine
-			or updated.class ~= s.item.class
-			or updated.endian ~= s.item.endian
-			or updated.elf_type ~= s.item.elf_type then
+		    or updated.format ~= s.item.format
+		    or updated.machine ~= s.item.machine
+		    or updated.class ~= s.item.class
+		    or updated.endian ~= s.item.endian
+		    or updated.elf_type ~= s.item.elf_type then
 			vim.notify(
 				err or "Artifact format or architecture changed. Reopen the inspector.",
 				vim.log.levels.WARN
@@ -164,10 +173,9 @@ function M.new(item, reader, opts, on_update)
 		context = context or (not action and s.context or nil)
 
 		if context
-			and not artifact.same(context.item, updated) then
-
+		    and not artifact.same(context.item, updated) then
 			vim.notify("Artifact changed. Select a fresh symbol or address from a new report.",
-			vim.log.levels.WARN)
+				vim.log.levels.WARN)
 
 			return
 		end
@@ -200,11 +208,12 @@ function M.new(item, reader, opts, on_update)
 
 		-- new analysis pushes a new history entry, refresh and executable section replaces it.
 		local mode = explicit_action and "push"
-			or s.pending_history or "replace"
+		    or s.pending_history or "replace"
 
 		-- cached results belong to a particular artifact identity
 		if not artifact.same(s.item, updated) then
 			s.history.clear()
+			memory_cache = {}
 			mode = "push"
 		end
 
@@ -226,13 +235,13 @@ function M.new(item, reader, opts, on_update)
 		if not s.action then
 			s.state = "ready"
 			finish()
-			return
+			return true
 		end
 
 		s.inputs[action.id] = value
 
 		local family = action.tool
-		local executable = new_reader or s.executables[family]
+		local executable = new_reader or previous_reader or s.executables[family]
 
 		if not executable then
 			executable, err = tools.resolve(
@@ -249,8 +258,7 @@ function M.new(item, reader, opts, on_update)
 		end
 
 		if new_reader or explicit_action
-			or not s.executables[family] then
-
+		    or not s.executables[family] then
 			s.executables[family] = executable
 		end
 
@@ -266,7 +274,7 @@ function M.new(item, reader, opts, on_update)
 		local function launch(argv, done)
 			s.job, err = runner.run(argv, function(result)
 				if s.closed
-					or request ~= s.generation then
+				    or request ~= s.generation then
 					return
 				end
 
@@ -306,17 +314,59 @@ function M.new(item, reader, opts, on_update)
 				s.result = result
 
 				s.state =
-					result.code == 0
-					and result.signal == 0
-					and "ready" or "error"
+				    result.code == 0
+				    and result.signal == 0
+				    and "ready" or "error"
 
-					finish()
+				finish()
 			end)
 		end
 
 		s.state = "running"
 
-		if action.id == "disasm_symbol" then
+		if action.structured then
+			on_update(s)
+
+			cancel_memory = memory.run(
+				s.item,
+				executable,
+				action.id,
+				value,
+				memory_cache,
+
+				function(output, reason)
+					if s.closed
+					    or request ~= s.generation then
+						return
+					end
+
+					cancel_memory = nil
+
+					if not output then
+						fail(reason)
+						return
+					end
+
+					s.result = {
+						code = 0,
+						signal = 0,
+
+						stdout = table.concat(
+							output.lines,
+							"\n"
+						),
+
+						stderr = "",
+						links = output.links,
+					}
+
+					s.state = "ready"
+
+					finish()
+				end
+			)
+
+		elseif action.id == "disasm_symbol" then
 			on_update(s)
 
 			-- as GNU and LLVM both use different arguments
@@ -325,9 +375,9 @@ function M.new(item, reader, opts, on_update)
 				"--version",
 			}, function(result)
 				local flavor =
-					result.code == 0
-					and result.signal == 0
-					and actions.objdump_flavor(result.stdout or "")
+				    result.code == 0
+				    and result.signal == 0
+				    and actions.objdump_flavor(result.stdout or "")
 
 				if not flavor then
 					fail("Could not identify GNU or LLVM objdump for symbol disassembly.")
@@ -337,7 +387,6 @@ function M.new(item, reader, opts, on_update)
 
 				execute(flavor)
 			end)
-
 		else
 			execute()
 		end
@@ -346,7 +395,6 @@ function M.new(item, reader, opts, on_update)
 	end
 
 	return s
-
 end
 
 return M

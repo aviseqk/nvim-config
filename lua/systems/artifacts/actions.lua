@@ -154,6 +154,68 @@ local elf_actions = {
 
 	-- for Memory layout
 	{
+		id = "mem_summary",
+		group = "Memory layout",
+		tool = "readelf",
+		name = "Loadable memory overview",
+		args = {},
+		structured = true,
+	},
+	{
+		id = "mem_section",
+		group = "Memory layout",
+		tool = "readelf",
+		name = "Section details",
+		args = {},
+		input = "index",
+		structured = true,
+	},
+	{
+		id = "mem_segment",
+		group = "Memory layout",
+		tool = "readelf",
+		name = "Segment details",
+		args = {},
+		input = "index",
+		structured = true,
+	},
+	{
+		id = "mem_address",
+		group = "Memory layout",
+		tool = "readelf",
+		name = "Linked address lookup",
+		args = {},
+		input = "address",
+		structured = true,
+	},
+	{
+		id = "mem_offset",
+		group = "Memory layout",
+		tool = "readelf",
+		name = "File offset lookup",
+		args = {},
+		input = "address",
+		structured = true,
+	},
+	{
+		id = "mem_symbols",
+		group = "Memory layout",
+		tool = "readelf",
+		name = "Symbols in section",
+		args = {},
+		input = "index",
+		structured = true,
+	},
+	{
+		id = "mem_bytes",
+		group = "Memory layout",
+		tool = "readelf",
+		name = "File byte window",
+		args = {},
+		input = "range",
+		structured = true,
+	},
+	{
 		id = "size_summary",
 		group = "Memory layout",
 		tool = "size",
@@ -200,11 +262,19 @@ function M.normalize(action, input)
 	end
 
 	if type(input) ~= "string"
-		or input:find("[%z\r\n]") then
+	    or input:find("[%z\r\n]") then
 		return nil, "Invalid inspection input"
 	end
 
 	local value = vim.trim(input)
+
+	if action.input == "index" then
+		if value:match("^%d+$") and #value <= 9 then
+			return tostring(tonumber(value))
+		end
+
+		return nil, "Enter a decimal ELF table index"
+	end
 
 	if action.input == "section" then
 		if value == "" then
@@ -220,7 +290,7 @@ function M.normalize(action, input)
 		end
 
 		return nil,
-			"Enter a raw symbol name (no spaces or commas)"
+		    "Enter a raw symbol name (no spaces or commas)"
 	end
 
 	if action.input == "range" then
@@ -235,7 +305,7 @@ function M.normalize(action, input)
 		end
 
 		return nil,
-			"Enter a hexadecimal address (upto 16 digits)"
+		    "Enter a hexadecimal address (upto 16 digits)"
 	end
 
 	return nil, "Unknown inspection input type"
@@ -260,6 +330,10 @@ function M.objdump_flavor(version)
 end
 
 function M.argv(action, item, executable, input, flavor)
+	if action.structured then
+		return nil, "Structured inspection has no single command"
+	end
+
 	local argv = { executable }
 
 	vim.list_extend(argv, action.args)
@@ -279,25 +353,21 @@ function M.argv(action, item, executable, input, flavor)
 	else
 		if action.id == "disasm_section" then
 			argv[#argv + 1] = "--section=" .. value
-
 		elseif action.id == "disasm_symbol" then
 			if flavor == "gnu" then
 				argv[#argv + 1] = "--disassemble=" .. value
-
 			elseif flavor == "llvm" then
 				argv[#argv + 1] = "--disassemble-symbols=" .. value
-
 			else
 				return nil, "Unknown objdump impl for symbol disassembly"
 			end
-
 		elseif action.id == "disasm_range" then
 			if type(value) ~= "string" then
 				return nil, "Missing disassembly address range"
 			end
 
 			local start, stop =
-				value:match("(%S+) (%S+)$")
+			    value:match("(%S+) (%S+)$")
 
 			if not start or not stop then
 				return nil, "Invalid disassembly address range"
@@ -307,7 +377,6 @@ function M.argv(action, item, executable, input, flavor)
 				"--start-address=" .. start,
 				"--stop-address=" .. stop,
 			})
-
 		elseif action.id == "hex_section" then
 			argv[#argv + 1] = "--hex-dump=" .. value
 		end

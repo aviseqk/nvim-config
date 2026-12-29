@@ -10,6 +10,8 @@ local runner = require("systems.artifacts.runner")
 
 local function parser(kind)
 	local table_name = "unknown"
+	local segment_number = 0
+	local in_segments = false
 
 	return function(line)
 		if kind == "symbols" then
@@ -56,6 +58,48 @@ local function parser(kind)
 				name, address, typ, bind,
 				vis, ndx, table_name,
 			}, " "):lower()
+
+			return row
+		end
+
+		-- program-header parsing
+		if kind == "segments" then
+			if line:match("^Program Headers:") then
+				in_segments = true
+
+			elseif line:match("^%s*Section to Segment mapping:") then
+				in_segments = false
+			end
+
+			if not in_segments
+				or not line:match("^%s*%S+%s+0x") then
+
+				return
+			end
+
+			local typ, off, va, pa, filesz,
+				memsz, flags, align =
+				line:match(
+					"^%s*(%S+)%s+(0x%x+)%s+(0x%x+)%s+(0x%x+)%s+(0x%x+)%s+(0x%x+)%s*(.-)%s+(0x%x+)%s*$"
+				)
+
+			if not align then
+				return nil, "Unrecognized program header: " .. line
+			end
+
+			local row = {
+				number = tostring(segment_number),
+				type = typ,
+				offset = off,
+				address = va,
+				physical = pa,
+				filesz = filesz,
+				memsz = memsz,
+				flags = flags:gsub("%s", ""),
+				alignment = align,
+			}
+
+			segment_number = segment_number + 1
 
 			return row
 		end
@@ -151,7 +195,18 @@ function M.context(item, row)
 end
 
 function M.section_choices(row)
-	local choices = {}
+	local choices = {
+		{
+			id = "mem_section",
+			input = row.number,
+			label = "Section details: " .. row.name,
+		},
+		{
+			id = "mem_symbols",
+			input = row.number,
+			label = "Symbols in section: " .. row.name,
+		},
+	}
 
 	-- NOBITS sections such as .bss have no stored section bytes
 	if row.type ~= "NOBITS" and row.type ~= "NULL" then
@@ -180,7 +235,7 @@ end
 -- Read once, then parse in scheduled batches.
 -- The returned function cancels the outstanding work
 function M.load(item, kind, reader, callback)
-	assert(kind == "symbols" or kind == "sections")
+	assert(kind == "symbols" or kind == "sections" or kind == "segments")
 
 	local cancelled = false
 	local job
@@ -195,7 +250,11 @@ function M.load(item, kind, reader, callback)
 
 	job, err = runner.run({
 		reader,
-		kind == "symbols" and "-sW" or "-SW",
+		({
+			symbols = "-sW",
+			sections = "-SW",
+			segments = "-lW",
+		})[kind],
 		item.path,
 	}, function(result)
 		if cancelled then
@@ -216,6 +275,23 @@ function M.load(item, kind, reader, callback)
 			return
 		end
 
+		local expected
+
+		if kind == "segments" then
+			expected = tonumber(
+				result.stdout:match("There %a+ (%d+) program header")
+			)
+
+			if result.stdout:find("no program headers", 1, true) then
+				expected = 0
+			end
+
+			if expected == nil then
+				finish(nil, "Unrecognized program header count")
+				return
+			end
+		end
+
 		local next_line = result.stdout:gmatch("[^\n]+")
 		local parse = parser(kind)
 
@@ -231,7 +307,10 @@ function M.load(item, kind, reader, callback)
 				local line = next_line()
 
 				if not line then
-					if not artifact.same(item, artifact.identify(item.path)) then
+					if expected and #rows ~= expected then
+						finish(nil, "Program header count mismatch")
+
+					elseif not artifact.same(item, artifact.identify(item.path)) then
 						finish(nil, "Artifact changed while indexing")
 					else
 						finish(rows)

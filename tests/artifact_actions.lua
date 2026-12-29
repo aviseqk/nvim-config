@@ -74,6 +74,7 @@ local available = vim.tbl_filter(
 	function(action)
 		return action.tool == "readelf"
 			and not action.input
+                        and not action.structured
 	end,
 	actions.list(item)
 )

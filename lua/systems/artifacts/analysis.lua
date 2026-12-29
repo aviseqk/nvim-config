@@ -72,8 +72,44 @@ function M.add(a, b)
 	return "0x" .. table.concat(out)
 end
 
+-- compare two unsigned 64-bit hexadecimal values
+function M.compare(a, b)
+	a, b = digits(a), digits(b)
+
+	if not a or not b then
+		return nil
+	end
+
+	return a == b and 0 or (a < b and -1 or 1)
+end
+
+-- exact unsigned 64-bit subtraction
+function M.subtract(a, b)
+	a, b = digits(a), digits(b)
+
+	if not a or not b or a < b then
+		return nil
+	end
+
+	local out, borrow = {}, 0
+
+	for i = 16, 1, -1 do
+		local n = tonumber(a:sub(i, i), 16) - tonumber(b:sub(i, i), 16) - borrow
+
+		borrow = n < 0 and 1 or 0
+
+		out[i] = ("%x"):format(n % 16)
+	end
+
+	return "0x" .. table.concat(out)
+end
+
 -- readelf prints sizes in decimal or sometimes explicitly in hexadecimal
-local function size_hex(value)
+function M.size_hex(value)
+	if type(value) ~= "string" then
+		return nil
+	end
+
 	if value:match("^0[xX]") then
 		return M.address(value)
 	end
@@ -163,7 +199,7 @@ function M.selection(action, line)
 		end
 
 		code = kind == "FUNC" or kind == "IFUNC"
-		size = size_hex(size)
+		size = M.size_hex(size)
 
 	elseif action.tool == "objdump" then
 
@@ -245,6 +281,12 @@ function M.choices(ctx)
 	choices[#choices + 1] = {
 		label = "Address to source: " .. ctx.address,
 		id = "addr2line",
+		input = ctx.address,
+	}
+
+	choices[#choices + 1] = {
+		label = "Inspect linked address: " .. ctx.address,
+		id = "mem_address",
 		input = ctx.address,
 	}
 

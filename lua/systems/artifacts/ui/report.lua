@@ -43,9 +43,9 @@ function M.render(ui, s)
 	-- Raw binary and archive preview
 	if not s.action then
 		lines[#lines + 1] =
-			item.format == "archive"
-			and "Archive"
-			or "Unrecognized format (possibly raw data)"
+		    item.format == "archive"
+		    and "Archive"
+		    or "Unrecognized format (possibly raw data)"
 
 		lines[#lines + 1] = "Byte preview only. Architecture and load address unknown"
 
@@ -59,54 +59,64 @@ function M.render(ui, s)
 			end)
 
 			lines[#lines + 1] =
-				("%08x  %-48s |%s|"):format(
-					i - 1,
-					hex,
-					(chunk:gsub("[^ -~]", "."))
-				)
+			    ("%08x  %-48s |%s|"):format(
+				    i - 1,
+				    hex,
+				    (chunk:gsub("[^ -~]", "."))
+			    )
 		end
 	else
 		lines[#lines + 1] =
-			("Format: %s / %s / %s-endian"):format(
-				item.class,
-				item.machine,
-				item.endian
-			)
+		    ("Format: %s / %s / %s-endian"):format(
+			    item.class,
+			    item.machine,
+			    item.endian
+		    )
 
 		lines[#lines + 1] = "Tool: " .. s.action.tool
 
 		lines[#lines + 1] =
-			"Reader: " .. (s.reader or "Unavailable")
+		    "Reader: " .. (s.reader or "Unavailable")
 
 		lines[#lines + 1] = "Action: " .. s.action.name
 
 		lines[#lines + 1] =
-			"Arguments: "
-			.. table.concat(s.action.args, " ")
+		    s.action.structured
+		    and "Analysis: ELF metadata / bounded file reads"
+		    or (
+			    "Arguments: "
+			    .. table.concat(s.action.args, " ")
+		    )
 
 		if s.value then
 			lines[#lines + 1] = "Input: " .. s.value
 
 			if s.argv then
 				lines[#lines + 1] =
-					"Command: "
-					.. table.concat(vim.tbl_map(vim.fn.shellescape, s.argv), " ")
+				    "Command: "
+				    .. table.concat(vim.tbl_map(vim.fn.shellescape, s.argv), " ")
 			end
 		end
 
 		if s.context then
 			lines[#lines + 1] =
-				"From: " .. s.context.from
-				.. " | "
-				.. (s.context.symbol or "address")
-				.. " @ "
-				.. s.context.address
+			    "From: " .. s.context.from
+			    .. " | "
+			    .. (s.context.symbol or "linked report")
+			    .. (
+				    s.context.address
+				    and (" @ " .. s.context.address)
+				    or ""
+			    )
 		end
 
 		lines[#lines + 1] =
-			"Keys: a = actions | Tab = switch pane | t = reader | r = refresh | q = close"
+		"Keys: a = actions | Tab = switch pane | t = reader | r = refresh | q = close"
 
-		lines[#lines + 1] = "Enter: analyze selected output row / open source"
+		lines[#lines + 1] =
+		    s.action.structured
+		    and "Enter: follow linked output row"
+		    or "Enter: analyze selected output row / open source"
 
 		lines[#lines + 1] = "Search: ga = actions | gs = symbols | gS = sections"
 
@@ -114,24 +124,25 @@ function M.render(ui, s)
 
 		if s.state == "running" then
 			lines[#lines + 1] = "Reading " .. s.action.name .. "..."
-
 		elseif s.error then
 			lines[#lines + 1] =
-				s.reader and "Inspection failed"
-				or "Tool unavailable"
+			    s.reader and "Inspection failed"
+			    or "Tool unavailable"
 
 			append(lines, s.error)
-
 		elseif result then
 			lines[#lines + 1] =
-				("Exit: %d   Signal: %d"):format(
-					result.code,
-					result.signal
-				)
+			    (
+				    s.action.structured
+				    and "Exit: %d   Signal: %d (computed report)"
+				    or "Exit: %d   Signal: %d"
+			    ):format(
+				    result.code,
+				    result.signal
+			    )
 
 			if result.code == 124 then
 				lines[#lines + 1] = "Reader timed out; output may be incomplete"
-
 			elseif result.code ~= 0 or result.signal ~= 0 then
 				lines[#lines + 1] = "Reader failed; output may be incomplete."
 			end
@@ -161,8 +172,7 @@ function M.render(ui, s)
 
 			-- a truncated last row maybe incomplete
 			if result.stdout_truncated
-				and result.stdout:sub(-1) ~= "\n" then
-
+			    and result.stdout:sub(-1) ~= "\n" then
 				ui.output_last = ui.output_last - 1
 			end
 
@@ -183,30 +193,45 @@ function M.render(ui, s)
 		ns, 0, -1
 	)
 
+	if ui.output_first
+	    and s.result
+	    and s.result.links then
+		for row in pairs(s.result.links) do
+			local nr =
+			    ui.output_first + row - 1
+
+			api.nvim_buf_set_extmark(
+				ui.report_buf,
+				ns,
+				nr - 1,
+				0,
+				{
+					end_col = #lines[nr],
+					hl_group = "Underlined",
+				}
+			)
+		end
+	end
+
 	for i = 1, math.min(#lines, 16) do
 		local line = lines[i]
 		local group
 
 		if i == 1 then
 			group = "Title"
-
 		elseif line:match("^Exit:") then
 			group = s.state == "ready"
-				and "DiagnosticOk"
-				or "DiagnosticError"
-
+			    and "DiagnosticOk"
+			    or "DiagnosticError"
 		elseif line:match("^Reading ") then
 			group = "DiagnosticInfo"
-
 		elseif line:match("^Output truncated")
-			or line:match("^Reader timed out") then
+		    or line:match("^Reader timed out") then
 			group = "DiagnosticWarn"
-
 		elseif line:match("^Inspection failed")
-			or line:match("^Reader failed")
-			or line == "Tool unavailable" then
+		    or line:match("^Reader failed")
+		    or line == "Tool unavailable" then
 			group = "DiagnosticError"
-
 		elseif line:match("^Keys:") then
 			group = "Comment"
 		end
