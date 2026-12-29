@@ -98,6 +98,7 @@ local formatters_by_filetype = {
 	["c.doxygen"] = "clangd",
 	["cpp.doxygen"] = "clangd",
 	python = "ruff",
+	lua = "lua_ls",
 }
 
 vim.api.nvim_create_autocmd("LspAttach", {
@@ -137,7 +138,7 @@ vim.api.nvim_create_autocmd("LspAttach", {
 			"textDocument/hover",
 			"K",
 			function()
-				vim.lsp.buf.hover({border = "rounded",})
+				vim.lsp.buf.hover({ border = "rounded", })
 			end,
 			"LSP: Hover documentation"
 		)
@@ -147,7 +148,7 @@ vim.api.nvim_create_autocmd("LspAttach", {
 			"textDocument/signatureHelp",
 			"<C-k>",
 			function()
-				vim.lsp.buf.signature_help({border = "rounded",})
+				vim.lsp.buf.signature_help({ border = "rounded", })
 			end,
 			"LSP: Signature help"
 		)
@@ -156,7 +157,7 @@ vim.api.nvim_create_autocmd("LspAttach", {
 		local formatter_name = formatters_by_filetype[vim.bo[bufnr].filetype]
 
 		if formatter_name == client.name
-			and client:supports_method("textDocument/formatting", bufnr)
+		    and client:supports_method("textDocument/formatting", bufnr)
 		then
 			vim.keymap.set("n", "<leader>lf", function()
 				vim.lsp.buf.format({
@@ -199,7 +200,7 @@ local diagnostic_float = {
 
 local function close_diagnostic_float()
 	if diagnostic_float.winid
-		and vim.api.nvim_win_is_valid(diagnostic_float.winid)
+	    and vim.api.nvim_win_is_valid(diagnostic_float.winid)
 	then
 		pcall(vim.api.nvim_win_close, diagnostic_float.winid, true)
 	end
@@ -218,9 +219,9 @@ vim.keymap.set("n", "<C-E>", function()
 
 	-- if our diagnostic float is already open on this line, close it
 	if diagnostic_float.winid
-		and vim.api.nvim_win_is_valid(diagnostic_float.winid)
-		and diagnostic_float.bufnr == bufnr
-		and diagnostic_float.lnum == lnum
+	    and vim.api.nvim_win_is_valid(diagnostic_float.winid)
+	    and diagnostic_float.bufnr == bufnr
+	    and diagnostic_float.lnum == lnum
 	then
 		close_diagnostic_float()
 		return
