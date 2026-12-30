@@ -32,6 +32,15 @@ require("nvim-tree").setup({
 	tab = {
 		sync = {
 			open = true,
+
+		        -- Dedicated artifact inspection buffers do not require a file explorer.
+			ignore = {
+			    "artifactinspect",
+			    "artifactnav",
+			    "artifactsearch",
+			    "artifactsearchresults",
+			    "artifactpicker",
+			},
 		},
 	},
 
