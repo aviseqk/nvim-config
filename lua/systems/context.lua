@@ -1,6 +1,7 @@
 local M = {}
 
 local project = require("systems.project")
+local workspace = require("systems.workspace")
 
 -- Collect the currently attached language servers
 local function get_lsp_clients(bufnr)
@@ -42,10 +43,15 @@ function M.get(bufnr)
 
 	local discovery = project.discover(filename)
 
+	local current_workspace, workspace_err = workspace.discover(filename)
+
 	return {
 		bufnr = bufnr,
 		file = filename,
 		filetype = vim.bo[bufnr].filetype,
+
+		workspace = current_workspace,
+		workspace_error = workspace_err,
 
 		project = discovery.project,
 
