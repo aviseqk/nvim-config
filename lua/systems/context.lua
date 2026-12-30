@@ -61,9 +61,55 @@ function M.get(bufnr)
 	}
 end
 
+-- Resolve the engineering context on demand, also to keep M.get() lightweight
+function M.resolve(bufnr)
+	local ctx, err = M.get(bufnr)
+
+	if not ctx then
+		return nil, err
+	end
+
+	if not ctx.workspace then
+		return ctx
+	end
+
+	local inventory = require("systems.inventory")
+	local profiles = require("systems.profiles")
+
+	local projects, inventory_err = inventory.list(ctx.workspace)
+
+	if not projects then
+		ctx.inventory_err = inventory_err
+		return ctx
+	end
+
+	local resolved = inventory.find(projects, ctx.file)
+
+	if not resolved then
+		return ctx
+	end
+
+	ctx.project = resolved
+
+	local entries, profiles_err = profiles.list(ctx.workspace, projects)
+
+	if not entries then
+		ctx.profile_error = profiles_err
+		return ctx
+	end
+
+	ctx.active_profile,
+	ctx.profile_selection,
+	ctx.profile_error = profiles.active(
+		ctx.workspace, entries, resolved.id
+	)
+
+	return ctx
+end
+
 -- Inspect the cntext from the current editor window
 function M.inspect()
-	local context, err = M.get(0)
+	local context, err = M.resolve(0)
 
 	if not context then
 		vim.notify(

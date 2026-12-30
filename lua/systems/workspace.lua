@@ -8,6 +8,157 @@ local SCHEMA_VERSION = 1
 -- Workspace manifests are small configuration documents, hence this size
 local MAX_MANIFEST_SIZE = 1024 * 1024
 
+-- Project declarations use normalized, workspace-relative paths.
+local function validate_projects(projects)
+	if projects == nil then
+		return true
+	end
+
+	if type(projects) ~= "table" or not vim.islist(projects) then
+		return nil, "Workspace projects must be a JSON array"
+	end
+
+	local paths, ids = {}, {}
+
+	for i, entry in ipairs(projects) do
+		local prefix = "Project declaration: " .. i .. ": "
+
+		if type(entry) ~= "table" or vim.islist(entry) then
+			return nil, prefix .. "expected a JSON object"
+		end
+
+		local path = entry.path
+
+		if type(path) ~= "string" or not path:match("%S")
+		    or path:find("[%c]") or path:find("\\", 1, true)
+		    or path:match("^[/~]") or path:match("^%a:")
+		    or path:match("/$") or path:find("//", 1, true) then
+			return nil, prefix .. "invalid workspace-relative path"
+		end
+
+		for part in path:gmatch("[^/]+") do
+			if part == ".." or (part == "." and path ~= ".") then
+				return nil, prefix
+				    .. "path must not contain . or .. segments"
+			end
+		end
+
+		for _, key in ipairs({ "id", "name", "kind" }) do
+			local value = entry[key]
+
+			if value ~= nil and (
+				    type(value) ~= "string"
+				    or not value:match("%S")
+				    or value:find("[%c]")
+			    ) then
+				return nil, prefix .. "invalid " .. key
+			end
+		end
+
+		local id = entry.id or path
+
+		if paths[path] then
+			return nil, prefix .. "duplicate project path: " .. path
+		end
+
+		if ids[id] then
+			return nil, prefix .. "duplicate project ID: " .. id
+		end
+
+		paths[path] = true
+		ids[id] = true
+	end
+
+	return true
+end
+
+-- Profiles are declarative build contexts scoped to a project ID
+local function validate_profiles(profiles)
+	if profiles == nil then
+		return true
+	end
+
+	if type(profiles) ~= "table" or not vim.islist(profiles) then
+		return nil, "Workspace profiles must be a JSON array"
+	end
+
+	local ids, defaults = {}, {}
+
+	for i, entry in ipairs(profiles) do
+		local prefix = "Build profile " .. i .. ": "
+
+		if type(entry) ~= "table" or vim.islist(entry) then
+			return nil, prefix .. "expected a JSON object"
+		end
+
+		for _, key in ipairs({ "project", "id", "build_dir" }) do
+			local value = entry[key]
+
+			if type(value) ~= "string"
+				or not value:match("%S")
+				or value:find("[%c]") then
+
+				return nil, prefix .. "invalid " .. key
+			end
+		end
+
+		if #entry.id > 128
+			or not entry.id:match("^[%w_.-]+$") then
+
+			return nil, prefix .. "invalid profile ID"
+		end
+
+		local path = entry.build_dir
+
+		if path:find("\\", 1, true)
+			or path:match("^%a[%w+.-]*:")
+			or (
+				path:match("^~")
+				and path ~= "~"
+				and not path:match("^~/")
+			) then
+
+			return nil, prefix .. "build_dir must be a local filesystem path"
+		end
+
+		if entry.name ~= nil and (
+			type(entry.name) ~= "string"
+			or not entry.name:match("%S")
+			or entry.name:find("[%c]")
+		) then
+			return nil, prefix .. "invalid name"
+		end
+
+		if entry.default ~= nil
+			and type(entry.default) ~= "boolean" then
+
+			return nil, prefix .. "default must be a boolean"
+		end
+
+		ids[entry.project] = ids[entry.project] or {}
+
+		if ids[entry.project][entry.id] then
+			return nil,
+				prefix .. "duplicate profile ID in project "
+				.. entry.project .. ": " .. entry.id
+		end
+
+		ids[entry.project][entry.id] = true
+
+		if entry.default then
+			if defaults[entry.project] then
+				return nil,
+					prefix .. "multiple default profiles for "
+					.. entry.project
+			end
+
+			defaults[entry.project] = true
+		end
+	end
+
+	return true
+end
+
 -- Validate the support workspace manifest schema.
 local function validate_manifest(data)
 	if type(data) ~= "table" or vim.islist(data) then
@@ -24,7 +175,18 @@ local function validate_manifest(data)
 		return nil, "Workspace name must be a non-empty string"
 	end
 
-	return true
+	if data.auto_discover ~= nil
+	    and type(data.auto_discover) ~= "boolean" then
+		return nil, "Workspace auto_discover must be a boolean"
+	end
+
+	local valid, err = validate_projects(data.projects)
+
+	if not valid then
+		return nil, err
+	end
+
+	return validate_profiles(data.profiles)
 end
 
 -- Read a manifest without executing project-priveleged code.
@@ -101,6 +263,10 @@ function M.load(root)
 		root = root,
 		manifest = path,
 		version = data.version,
+
+		projects = data.projects,
+		auto_discover = data.auto_discover,
+		profiles = data.profiles,
 	}
 end
 
@@ -185,10 +351,10 @@ function M.register(root)
 
 	if written ~= #contents then
 		return nil, "Incomplete workspace manifest: "
-		.. path
-		.. " ("
-		.. tostring(write_err or "short write")
-		.. ")"
+		    .. path
+		    .. " ("
+		    .. tostring(write_err or "short write")
+		    .. ")"
 	end
 
 	if not closed then
