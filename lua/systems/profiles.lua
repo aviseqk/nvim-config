@@ -166,10 +166,10 @@ local function current()
 		    or "No registered systems workspace"
 	end
 
-	local projects, inventory_err = inventory.list(ctx.workspace)
+	local projects, inventory_error = inventory.list(ctx.workspace)
 
 	if not projects then
-		return nil, inventory_err
+		return nil, inventory_error
 	end
 
 	local project = inventory.find(projects, ctx.file)
@@ -239,10 +239,10 @@ function M.select_current(id)
 			return notify_error(load_err)
 		end
 
-		local projects, inventory_err = inventory.list(workspace)
+		local projects, inventory_error = inventory.list(workspace)
 
 		if not projects then
-			return notify_error(inventory_err)
+			return notify_error(inventory_error)
 		end
 
 		local entries, profiles_err = M.list(

@@ -76,6 +76,16 @@ function M.setup()
 			desc = "Clear the current project's saved profile selection",
 		}
 	)
+
+	vim.api.nvim_create_user_command(
+		"SystemsTarget",
+		function()
+			require("systems.target").inspect()
+		end,
+		{
+			desc = "Inspect active build target and configuration metadata",
+		}
+	)
 end
 
 return M

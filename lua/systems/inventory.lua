@@ -254,10 +254,10 @@ function M.inspect(root)
 		return
 	end
 
-	local entries, inventory_err = M.list(workspace)
+	local entries, inventory_error = M.list(workspace)
 
 	if not entries then
-		vim.notify(inventory_err, vim.log.levels.ERROR)
+		vim.notify(inventory_error, vim.log.levels.ERROR)
 		return
 	end
 

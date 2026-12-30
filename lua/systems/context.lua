@@ -76,10 +76,10 @@ function M.resolve(bufnr)
 	local inventory = require("systems.inventory")
 	local profiles = require("systems.profiles")
 
-	local projects, inventory_err = inventory.list(ctx.workspace)
+	local projects, inventory_error = inventory.list(ctx.workspace)
 
 	if not projects then
-		ctx.inventory_err = inventory_err
+		ctx.inventory_error = inventory_error
 		return ctx
 	end
 
