@@ -86,6 +86,17 @@ function M.setup()
 			desc = "Inspect active build target and configuration metadata",
 		}
 	)
+
+	-- Linux Kernel in-editor source and build inspection
+	vim.api.nvim_create_user_command(
+		"LinuxContext",
+		function()
+			require("systems.linux").open()
+		end,
+		{
+			desc = "Inspect Linux source and selected build",
+		}
+	)
 end
 
 return M

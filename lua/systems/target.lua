@@ -58,33 +58,11 @@ function M.inspect()
 
 	-- linux-specific build configuration inspection
 	if ctx.project.kind == "linux" then
-		local path = vim.fs.joinpath(p.build_dir, ".config")
+		local config = require(
+			"systems.linux.metadata"
+		).config(p.build_dir)
 
-		local ok, lines = pcall(vim.fn.readfile, path, "", 50000)
-
-		if ok then
-			report.config = path
-
-			for _, line in ipairs(lines) do
-				local cc = line:match(
-					'^CONFIG_CC_VERSION_TEXT="(.*)"$'
-				)
-
-				if cc then
-					report.compiler_at_config_time = cc
-				end
-
-				if line == "CONFIG_ARM64=y" then
-					report.arch = "arm64"
-				end
-
-				if line == "CONFIG_X86_64=y" then
-					report.arch = "x86_64"
-				end
-			end
-		else
-			report.config = "missing or unreadable: " .. path
-		end
+		report = vim.tbl_extend("force", report, config)
 	end
 
 	vim.print(report)
