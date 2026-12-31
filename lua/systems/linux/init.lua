@@ -1,9 +1,24 @@
+-- Linux Kernel-Inspector
+
 local M = {}
 
+local api = vim.api
+
+local base = require("systems.inspector")
 local context = require("systems.linux.context")
 
+-- Available inspector pages
+local pages = {
+	{ "H", "Home" },
+	{ "S", "Source" },
+	{ "B", "Build" },
+	{ "G", "Generated" },
+	{ "?", "Help" },
+}
+
 function M.open()
-	local source = vim.api.nvim_get_current_buf()
+	local origin = api.nvim_get_current_win()
+	local source = api.nvim_get_current_buf()
 
 	local data, err = context.collect(source)
 
@@ -11,28 +26,61 @@ function M.open()
 		return vim.notify(err, vim.log.levels.WARN)
 	end
 
-	vim.cmd("botright new")
+	-- preserve the original source tab and its layout
+	vim.cmd("tab split")
 
-	local buf = vim.api.nvim_get_current_buf()
+	local win = api.nvim_get_current_win()
 
-	local bo = vim.bo[buf]
+	vim.wo[win].winfixbuf = false
 
-	bo.buftype = "nofile"
-	bo.bufhidden = "wipe"
-	bo.buflisted = false
-	bo.swapfile = false
+	local buf = base.buffer("linuxinspect")
+	api.nvim_win_set_buf(win, buf)
 
+	base.configure(win)
+
+	-- remove an automatically synced explorer only from the newly created inspector tab
+	for _, w in ipairs(api.nvim_tabpage_list_wins(0)) do
+		if w ~= win then
+			local other = api.nvim_win_get_buf(w)
+
+			if vim.bo[other].filetype == "NvimTree" then
+				api.nvim_win_close(w, false)
+			end
+		end
+	end
+
+	local wo = vim.wo[win][0]
+
+	wo.cursorline = true
+	wo.wrap = true
+
+	local page = "H"
+
+	-- associate displayed rows with strcutured file entries
 	local links = {}
 
-	local function render(d)
+	local function render(key)
+		page = key
 		links = {}
 
+		-- a persistent horizontal navigation bar
+		local bar = " Linux  "
+
+		for _, item in ipairs(pages) do
+			local hl = item[1] == page
+				and "TabLineSel" or "WinBar"
+
+			bar = bar .. ("%%#%s# %s (%s) "):format(
+				hl, item[2], item[1]
+			)
+		end
+
+		wo.winbar = bar .. "%#WinBar#%= r Refresh  q Close "
+
 		local lines = {
-			"LINUX CONTEXT    Enter/s horizontal    v vertical    y path    r refresh    q close",
-			"Source: " .. d.root,
-			"File: " .. d.source,
-			"Profile: " .. (d.profile or "-")
-			.. " (" .. d.selection .. ")",
+			"Profile: " .. (data.profile or "-") .. " (" .. data.selection .. ")",
+			"File: " .. data.source,
+			"",
 		}
 
 		local function put(label, value)
@@ -41,40 +89,67 @@ function M.open()
 			end
 		end
 
-		put("Build", d.build)
+		-- HOMEPAGE
+		if page == "H" then
+			put("Source", data.root)
+			put("Build", data.build)
 
-		local m = d.identity or {}
+			local m = data.identity or {}
 
-		put("Architecture", m.arch)
-		put("UTS_MACHINE", m.machine)
-		put("kernel.release", m.release)
-		put("UTS_RELEASE", m.uts)
-		put("Configured compiler", m.compiler_at_config_time)
-		put("Recorded toolchain", m.compiler)
+			put("Architecture", m.arch)
+			put("UTS_MACHINE", m.machine)
+			put("kernel.release", m.release)
+			put("UTS_RELEASE", m.uts)
+			put("Configured compiler", m.compiler_at_config_time)
+			put("Recorded toolchain", m.compiler)
 
-		local section
+		-- HELP PAGE
+		elseif page == "?" then
+			vim.list_extend(lines, {
+				"H Home    S Source    B Build    G Generated",
+				"Enter/s horizontal view    v vertical view",
+				"y copy path    r refresh    q close inspector",
+				"/ search current page    n/N repeat search",
+				"THIS IS A TODO - ADD DOCUMENTATION HERE"
+			})
 
-		for _, row in ipairs(d.rows) do
-			if section ~= row.section then
-				section = row.section
+		-- FILE NAVIGATION PAGES
+		else
+			for _, row in ipairs(data.rows) do
+				local build = row.section == "BUILD CANDIDATES"
 
-				table.insert(lines, section)
+				local visible =
+					(page == "S" and not build)
+					or (page == "B" and build)
+					or (
+						page == "G"
+						and build
+						and row.name:match("^include/")
+					)
+
+				if visible then
+					local state = row.binary
+						and row.state == "file"
+						and "binary" or row.state
+
+					table.insert(
+						lines,
+						("  %-11s %s"):format(state, row.name)
+					)
+
+					links[#lines] = row
+				end
 			end
 
-			local state = row.binary
-				and row.state == "file"
-				and "binary" or row.state
-
-			table.insert(lines, ("  %-11s %s"):format(state, row.name))
-
-			links[#lines] = row
+			if #lines == 3 then
+				table.insert(lines, "No entries for this selection.")
+			end
 		end
 
-		bo.modifiable = true
+		base.write(buf, lines)
 
-		vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-
-		bo.modifiable = false
+		-- put the cursor on the first actionable entry
+		api.nvim_win_set_cursor(win, { links[4] and 4 or 1, 0 })
 	end
 
 	local function action(key)
@@ -89,7 +164,7 @@ function M.open()
 		if key == "r" or not vim.deep_equal(data, fresh) then
 			data = fresh
 
-			render(data)
+			render(page)
 
 			if key ~= "r" then
 				vim.notify("Context changed. Select again.")
@@ -125,6 +200,16 @@ function M.open()
 		})
 	end
 
+	-- Inspector Page Navigation
+	for _, item in ipairs(pages) do
+		vim.keymap.set("n", item[1], function()
+			render(item[1])
+		end, {
+			buffer = buf,
+		})
+	end
+
+	-- file operations and context refresh
 	for _, key in ipairs({
 		"<CR>", "s", "v", "y", "r",
 	}) do
@@ -135,13 +220,18 @@ function M.open()
 		})
 	end
 
-	vim.keymap.set("n", "q", "<cmd>close<CR>", {
+	vim.keymap.set("n", "q", function()
+		vim.cmd.close()
+
+		if api.nvim_win_is_valid(origin) then
+			api.nvim_set_current_win(origin)
+		end
+	end, {
 		buffer = buf,
 	})
 
-	render(data)
+	render("H")
 
-	vim.api.nvim_win_set_cursor(0, { 1, 0 })
 end
 
 return M

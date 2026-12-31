@@ -29,7 +29,7 @@ function M.config(dir)
 			data.arch = "arm64"
 		end
 
-		if line == "^CONFIG_X86_64=y" then
+		if line == "CONFIG_X86_64=y" then
 			data.arch = "x86_64"
 		end
 	end

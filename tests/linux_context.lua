@@ -80,9 +80,45 @@ local function run()
     assert(d.identity.machine == "aarch64")
 
     -- Open the interactive report.
+    local origin = vim.api.nvim_get_current_win()
+    local tab = vim.api.nvim_get_current_tabpage()
+
     require("systems.linux").open()
 
+    -- Verify that the inspector owns a dedicated tab.
+    assert(vim.api.nvim_get_current_tabpage() ~= tab)
+
+    assert(#vim.api.nvim_tabpage_list_wins(0) == 1)
+
     assert(not vim.bo.modifiable)
+
+    -- Verify the persistent navigation bar.
+    assert(vim.wo.winbar:find("Home (H)", 1, true))
+
+    -- Source page.
+    vim.cmd("normal S")
+
+    assert(vim.fn.search("Makefile") > 0)
+
+    -- Generated files page.
+    vim.cmd("normal G")
+
+    assert(vim.fn.search("generated/compile.h") > 0)
+
+    assert(vim.fn.search("vmlinux") == 0)
+
+    -- Help page.
+    vim.cmd("normal ?")
+
+    assert(vim.fn.search("copy path") > 0)
+
+    -- Home page.
+    vim.cmd("normal H")
+
+    assert(vim.fn.search("Architecture: arm64") > 0)
+
+    -- Return to the build page for existing navigation tests.
+    vim.cmd("normal B")
 
     -- Binary objects must not open as text.
     assert(vim.fn.search("virtio\\.o$") > 0)
@@ -117,6 +153,8 @@ local function run()
 
     -- Closing the report returns to the original source.
     vim.cmd("normal q")
+
+    assert(vim.api.nvim_get_current_win() == origin)
 
     assert(vim.api.nvim_get_current_buf() == buf)
 end
