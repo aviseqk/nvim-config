@@ -30,7 +30,7 @@ local summary = {
 	["Module.symvers"] = true,
 }
 
-function M.draw(buf, d, page)
+function M.draw(buf, d, page, generated, warning)
 	local lines = {}
 	local marks = {}
 	local links = {}
@@ -163,6 +163,32 @@ function M.draw(buf, d, page)
 			heading("BUILD OUTPUTS")
 		end
 
+		-- Generated kernel files
+	elseif page == "G" then
+		line(
+			"    Ctrl-f fuzzy search    / search    r rescan",
+			"Comment"
+		)
+
+		if warning then
+			line(
+				"    " .. warning,
+				"DiagnosticWarn"
+			)
+		end
+
+		local group
+
+		for _, row in ipairs(generated or {}) do
+			if group ~= row.group then
+				group = row.group
+
+				heading(group)
+			end
+
+			entry(row)
+		end
+
 		-- Help page.
 	elseif page == "?" then
 		heading("NAVIGATION")
@@ -176,7 +202,7 @@ function M.draw(buf, d, page)
 		)
 
 		line(
-			"    / search    n/N repeat    r refresh    q close"
+			"    Ctrl-f fuzzy search    / search    n/N repeat    r refresh    q close"
 		)
 
 		heading("AVAILABILITY")
@@ -190,7 +216,6 @@ function M.draw(buf, d, page)
 		heading(({
 			S = "SOURCE FILES",
 			B = "BUILD FILES",
-			G = "GENERATED FILES",
 		})[page])
 	end
 
@@ -202,11 +227,6 @@ function M.draw(buf, d, page)
 		    (page == "H" and build and summary[row.name])
 		    or (page == "S" and not build)
 		    or (page == "B" and build)
-		    or (
-			    page == "G"
-			    and build
-			    and row.name:match("^include/")
-		    )
 
 		if visible then
 			entry(row)

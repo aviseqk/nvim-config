@@ -64,8 +64,32 @@ function M.open()
 	local links = {}
 	local views = {}
 
+	-- generated files belonging to this inspection
+	local generated
+	local warning
+
 	-- Switch or refresh an inspector page.
 	local function render(key, reset)
+		if key == "G" then
+			local rows, note = require(
+				"systems.linux.generated"
+			).list(data)
+
+			-- A changed inventory invalidates the previous row position.
+			if not vim.deep_equal(rows, generated)
+			    or note ~= warning
+			then
+				views.G = nil
+
+				if page == "G" then
+					page = nil
+				end
+			end
+
+			generated = rows
+			warning = note
+		end
+
 		if reset then
 			views = {}
 		elseif page then
@@ -111,7 +135,7 @@ function M.open()
 
 		local first
 
-		links, first = renderer.draw(buf, data, page)
+		links, first = renderer.draw(buf, data, page, generated, warning)
 
 		-- Restore the page's previous cursor and scroll position.
 		vim.fn.winrestview(views[page] or {
@@ -132,13 +156,18 @@ function M.open()
 		-- Avoid acting on an outdated profile or file listing.
 		local changed = not vim.deep_equal(data, fresh)
 
-		if key == "r" or changed then
+		if key == "r" or changed or key == "G" then
 			data = fresh
 
-			render(page, changed)
+			render(
+				key == "G" and "G" or page,
+				changed
+			)
 
-			if key ~= "r" then
-				vim.notify("Context changed. Select again.")
+			if key ~= "r" and key ~= "G" then
+				vim.notify(
+					"Context changed. Select again."
+				)
 			end
 
 			return
@@ -161,6 +190,19 @@ function M.open()
 			return vim.notify("Only available text files can be viewed")
 		end
 
+		-- Generated files may disappear during a kernel rebuild.
+		if page == "G" then
+			local st = vim.uv.fs_stat(row.path)
+
+			if not st or st.type ~= "file" then
+				render("G")
+
+				return vim.notify(
+					"File unavailable. Generated page refreshed."
+				)
+			end
+		end
+
 		vim.cmd.sview({
 			args = {
 				vim.fn.fnameescape(row.path),
@@ -174,7 +216,11 @@ function M.open()
 	-- Inspector Page Navigation
 	for _, item in ipairs(pages) do
 		vim.keymap.set("n", item[1], function()
-			render(item[1])
+			if item[1] == "G" then
+				action("G")
+			else
+				render(item[1])
+			end
 		end, {
 			buffer = buf,
 		})
@@ -190,6 +236,28 @@ function M.open()
 			buffer = buf,
 		})
 	end
+
+	-- Fuzzy-search the current inspector page.
+	vim.keymap.set("n", "<C-f>", function()
+		local ok, builtin = pcall(
+			require,
+			"telescope.builtin"
+		)
+
+		if not ok then
+			return vim.notify(
+				"Use / to search this page"
+			)
+		end
+
+		builtin.current_buffer_fuzzy_find({
+			prompt_title = "Linux Inspector",
+			previewer = false,
+		})
+	end, {
+		buffer = buf,
+		desc = "Search Linux inspector page",
+	})
 
 	vim.keymap.set("n", "q", function()
 		vim.cmd.close()
