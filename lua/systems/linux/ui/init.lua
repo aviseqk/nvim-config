@@ -13,6 +13,7 @@ local pages = {
 	{ "S", "Source" },
 	{ "B", "Build" },
 	{ "G", "Generated" },
+	{ "P", "Revision" },
 	{ "?", "Help" },
 }
 
@@ -68,6 +69,8 @@ function M.open()
 	local generated
 	local warning
 
+	local request = 0
+
 	-- Switch or refresh an inspector page.
 	local function render(key, reset)
 		if key == "G" then
@@ -97,6 +100,8 @@ function M.open()
 		end
 
 		page = key
+
+		request = request + 1
 
 		-- Give each inspector a unique, meaningful buffer name.
 		local label = (data.profile or "source"):gsub(
@@ -133,6 +138,52 @@ function M.open()
 		-- Keep overview and help pages visually clean.
 		wo.cursorline = page ~= "H" and page ~= "?"
 
+		if page == "P" then
+			local ticket = request
+
+			links = {}
+
+			base.write(buf, {
+				"  Reading Git revision and local branches...",
+			})
+
+			require("systems.linux.provenance").inspect(
+				data,
+				function(p)
+					if ticket ~= request
+					    or not api.nvim_win_is_valid(win)
+					    or api.nvim_win_get_buf(win) ~= buf
+					then
+						return
+					end
+
+					local fresh = api.nvim_buf_is_valid(source)
+					    and context.collect(source)
+
+					if not vim.deep_equal(data, fresh) then
+						base.write(buf, {
+							"  Context changed. Press r to refresh.",
+						})
+
+						return
+					end
+
+					renderer.draw(
+						buf,
+						data,
+						"P",
+						nil,
+						nil,
+						p
+					)
+
+					api.nvim_win_set_cursor(win, { 1, 0 })
+				end
+			)
+
+			return
+		end
+
 		local first
 
 		links, first = renderer.draw(buf, data, page, generated, warning)
@@ -155,16 +206,17 @@ function M.open()
 
 		-- Avoid acting on an outdated profile or file listing.
 		local changed = not vim.deep_equal(data, fresh)
+		local navigate = key == "G" or key == "P"
 
-		if key == "r" or changed or key == "G" then
+		if key == "r" or changed or navigate then
 			data = fresh
 
 			render(
-				key == "G" and "G" or page,
+				navigate and key or page,
 				changed
 			)
 
-			if key ~= "r" and key ~= "G" then
+			if key ~= "r" and not navigate then
 				vim.notify(
 					"Context changed. Select again."
 				)
@@ -216,10 +268,12 @@ function M.open()
 	-- Inspector Page Navigation
 	for _, item in ipairs(pages) do
 		vim.keymap.set("n", item[1], function()
-			if item[1] == "G" then
-				action("G")
+			local key = item[1]
+
+			if key == "G" or key == "P" then
+				action(key)
 			else
-				render(item[1])
+				render(key)
 			end
 		end, {
 			buffer = buf,

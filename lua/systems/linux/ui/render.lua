@@ -30,7 +30,7 @@ local summary = {
 	["Module.symvers"] = true,
 }
 
-function M.draw(buf, d, page, generated, warning)
+function M.draw(buf, d, page, generated, warning, p)
 	local lines = {}
 	local marks = {}
 	local links = {}
@@ -162,6 +162,137 @@ function M.draw(buf, d, page, generated, warning)
 		if d.build then
 			heading("BUILD OUTPUTS")
 		end
+	elseif page == "P" then
+		heading("SOURCE CHECKOUT")
+
+		field("Source root", d.root)
+		field("Current branch", p.branch or "unknown")
+		field("HEAD", p.head)
+
+		if p.modified ~= nil then
+			field("Tracked files", p.modified and "modified" or "clean")
+		end
+
+		heading("SELECTED BUILD")
+
+		field("Build root", d.build)
+
+		field("Kernel release", p.release ~= "" and p.release or "unknown")
+
+		field("Git suffix", p.prefix)
+		field("Resolved commit", p.commit)
+
+		field("Dirty suffix", p.dirty and "present" or "not observed")
+
+		field("Build branch", "not recorded in release")
+
+		heading("REVISION COMPARISON")
+
+		local comparable = p.head ~= nil and p.commit ~= nil
+		local same_commit = comparable and p.head == p.commit
+
+		if same_commit then
+			line(
+				"    ✓ Current HEAD matches the build revision.",
+				"DiagnosticOk"
+			)
+		elseif comparable then
+			line(
+				"    ! Current HEAD differs from the build revision.",
+				"DiagnosticWarn"
+			)
+		else
+			line(
+				"    ! " .. p.result,
+				"DiagnosticWarn"
+			)
+		end
+
+		if p.dirty or p.modified then
+			line("")
+		end
+
+		if p.dirty then
+			line(
+				"    ! Build release contains a dirty marker.",
+				"DiagnosticWarn"
+			)
+		end
+
+		if p.modified then
+			line(
+				"    ! Current checkout has modified tracked files.",
+				"DiagnosticWarn"
+			)
+		end
+
+		if same_commit and (p.dirty or p.modified) then
+			line("")
+
+			line(
+				"    Exact source equivalence cannot be established.",
+				"Comment"
+			)
+		end
+		if p.commit then
+			heading("LOCAL BRANCHES")
+
+			if p.tips then
+				local function branch_group(title, branches)
+					line("    " .. title, "Identifier")
+					line("")
+
+					if #branches == 0 then
+						line("      none", "Comment")
+					else
+						for _, branch in ipairs(branches) do
+							local current = branch == p.branch
+
+							local marker = current and "  (current)" or ""
+
+							line(
+								"      " .. branch .. marker,
+								current and "Special" or "Normal"
+							)
+						end
+					end
+
+					line("")
+				end
+
+				branch_group(
+					"Exact matches (branch tip equals build revision commit ID)",
+					p.tips
+				)
+
+				branch_group(
+					"Other matches (build revision exists in branch history)",
+					p.contains
+				)
+
+				line(
+					"    Branch relationships reflect the current repository.",
+					"Comment"
+				)
+
+				line(
+					"    The original build branch remains unknown.",
+					"Comment"
+				)
+			else
+				line(
+					"    Branch lookup failed or timed out.",
+					"DiagnosticWarn"
+				)
+			end
+		end
+
+		line("")
+
+		line(
+			"    Snapshot only. Press r after a checkout or rebuild.",
+			"Comment"
+		)
 
 		-- Generated kernel files
 	elseif page == "G" then
@@ -192,6 +323,8 @@ function M.draw(buf, d, page, generated, warning)
 		-- Help page.
 	elseif page == "?" then
 		heading("NAVIGATION")
+
+		line("    P source and build revisions")
 
 		line(
 			"    H Home    S Source    B Build    G Generated    ? Help"
