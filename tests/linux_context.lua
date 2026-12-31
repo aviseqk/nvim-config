@@ -95,6 +95,26 @@ local function run()
     -- Verify the persistent navigation bar.
     assert(vim.wo.winbar:find("Home (H)", 1, true))
 
+    local inspector = vim.api.nvim_get_current_buf()
+
+    -- Verify the named inspector buffer.
+    assert(
+        vim.api.nvim_buf_get_name(0):find(
+            "Linux Inspector [host]",
+            1,
+            true
+        )
+    )
+
+    -- End-of-buffer markers should be hidden.
+    assert(vim.opt_local.fillchars:get().eob == " ")
+
+    -- Verify the structured Home page.
+    assert(vim.fn.search("BUILD OUTPUTS") > 0)
+
+    -- This fixture deliberately lacks Module.symvers.
+    assert(vim.fn.search("✗  Module.symvers") > 0)
+
     -- Source page.
     vim.cmd("normal S")
 
@@ -130,6 +150,32 @@ local function run()
     -- Verify navigation to recorded compilation metadata.
     assert(vim.fn.search("virtio.o.cmd") > 0)
 
+    -- Remember the selected build entry.
+    local pos = vim.api.nvim_win_get_cursor(0)
+
+    -- Visit another inspector page.
+    vim.cmd("normal H")
+
+    -- Return to the build listing.
+    vim.cmd("normal B")
+
+    -- The previous cursor position should be restored.
+    assert(
+        vim.deep_equal(
+            pos,
+            vim.api.nvim_win_get_cursor(0)
+        )
+    )
+
+    -- Verify the availability indicator and selected entry.
+    assert(
+        vim.fn.getline("."):find(
+            "✓  drivers/.virtio.o.cmd",
+            1,
+            true
+        )
+    )
+
     vim.cmd("normal v")
 
     assert(
@@ -151,8 +197,19 @@ local function run()
 
     assert(vim.fn.search("Profile: guest") > 0)
 
-    -- Closing the report returns to the original source.
+    -- Refresh should update the inspector's buffer identity.
+    assert(
+        vim.api.nvim_buf_get_name(0):find(
+            "[guest]",
+            1,
+            true
+        )
+    )
+
     vim.cmd("normal q")
+
+    -- Closing the inspector should wipe its scratch buffer.
+    assert(not vim.api.nvim_buf_is_valid(inspector))
 
     assert(vim.api.nvim_get_current_win() == origin)
 
