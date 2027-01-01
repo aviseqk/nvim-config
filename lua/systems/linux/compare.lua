@@ -5,17 +5,16 @@ local M = {}
 local api = vim.api
 
 local base = require("systems.inspector")
-local read = require("systems.linux.config").read
+local read = require("systems.linux.config").read_path
 
 local function warn(msg)
 	vim.notify(msg, vim.log.levels.WARN)
 end
 
 
--- discover registered profiles belonging to the current linux project
--- so as to deliberately avoid resolving to the current active build profile
-local function profiles()
-	local ctx, err = require("systems.context").get(0)
+-- discover registered profiles only when a profile-based operation needs them.
+local function profiles(source)
+	local ctx, err = require("systems.context").get(source or 0)
 
 	if not ctx then
 		return nil, err
@@ -59,10 +58,6 @@ local function profiles()
 		return a.id < b.id
 	end)
 
-	if #items < 2 then
-		return nil, "This Linux project needs two profiles"
-	end
-
 	return items
 end
 
@@ -99,53 +94,76 @@ function M.diff(a, b)
 	return rows
 end
 
--- launch a dedicated comparison session
-local function open(left, right)
-	if left.id == right.id then
-		return warn("Choose two different profiles")
+-- Normalize an external file or build directory
+local function file(path, id)
+	if path:sub(1, 2) == "~/" then
+		path = vim.env.HOME .. path:sub(2)
 	end
 
+	path = vim.fn.fnamemodify(path, ":p")
+
+	if vim.fn.isdirectory(path) == 1 then
+		path = vim.fs.joinpath(path, ".config")
+	end
+
+	local name = vim.fs.basename(path)
+
+	if name == ".config" then
+		name = vim.fs.basename(vim.fs.dirname(path))
+	end
+
+	return {
+		path = path,
+		label = id or name,
+	}
+end
+
+-- convert a registered profile into a comparison input
+local function profile(p)
+	return file(
+		vim.fs.joinpath(p.build_dir, ".config"),
+		p.id
+	)
+end
+
+-- launch a dedicated comparison session
+local function open(a, b)
 	local buf
+	local names = {}
 
 	local function draw()
-		local a, err = read({
-			build = left.build_dir,
-		})
+		local old = names[vim.fn.line(".")]
 
-		local b, why = read({
-			build = right.build_dir,
-		})
-
-		if not a or not b then
-			local msg = not a
-				and (left.id .. ": " .. err)
-				or (right.id .. ": " .. why)
-
+		local function fail(msg)
 			if buf then
 				base.write(buf, {
 					msg, "Press r to retry",
 				})
 			end
 
-			return warn(msg)
+			warn(msg)
+		end
+
+		local x, err = read(a.path)
+		if not x then
+			return fail(err)
+		end
+
+		local y, why = read(b.path)
+		if not y then
+			return fail(why)
 		end
 
 		-- two profile IDs may refer to the same physical file
 		if vim.uv.fs_realpath(a.path) == vim.uv.fs_realpath(b.path) then
-			if buf then
-				base.write(buf, {
-					"Same .config on both sides",
-				})
-			end
-
-			return warn("Both profiles resolve to the same .config")
+			return fail("Choose two different configuration files")
 		end
 
-		local rows = M.diff(a, b)
+		local rows = M.diff(x, y)
 
 		local lines = {
-			"  A  " .. left.id .. "    " .. a.path,
-			"  B  " .. right.id .. "    " .. b.path,
+			"  A  " .. a.label .. "    " .. a.path,
+			"  B  " .. b.label .. "    " .. b.path,
 			"",
 
 			(
@@ -155,10 +173,20 @@ local function open(left, right)
 			"",
 		}
 
+		names = {}
+
+		local pos = #rows > 0 and 6 or 1
+
 		for _, row in ipairs(rows) do
 			lines[#lines + 1] = (
 				"  %-44s  A: %s    B: %s"
 			):format(unpack(row))
+
+			names[#lines] = row[1]
+
+			if row[1] == old then
+				pos = #lines
+			end
 		end
 
 		if not buf then
@@ -171,15 +199,59 @@ local function open(left, right)
 			base.configure(api.nvim_get_current_win())
 
 			vim.wo.wrap = true
-			vim.wo.winbar = " Linux Config Diff    Ctrl-f Find    x Swap    r Reload    q Close"
-
 		end
 
 		base.write(buf, lines)
 
-		api.nvim_win_set_cursor(0, {
-			#rows > 0 and 6 or 1, 0,
-		})
+		api.nvim_win_set_cursor(0, { pos, 0, })
+	end
+
+	-- to persist A/B identities to remain visible when scrolling
+	local function bar()
+		local x, y = a.label, b.label
+
+		if x == y then
+			local left = vim.split(a.path, "/", { plain = true })
+
+			local right = vim.split(b.path, "/", { plain = true })
+
+			local i = 1
+
+			while left[i] == right[i] and left[i] do
+				i = i + 1
+			end
+
+			x = left[i] .. "/" .. x
+			y = right[i] .. "/" .. y
+		end
+
+		local function short(s)
+			if vim.fn.strchars(s) > 20 then
+				if vim.fn.strchars(s) > 20 then
+					s = vim.fn.strcharpart(s, 0, 9)
+					.. "…"
+					.. vim.fn.strcharpart(
+						s,
+						vim.fn.strchars(s) - 10
+					)
+				end
+			end
+
+			-- escape neovim statusline formatting characters
+			return (s:gsub("%%", "%%%%"))
+		end
+
+		local l, r = short(x), short(y)
+
+		if l == r then
+			l, r = x:gsub("%%", "%%%%"), y:gsub("%%", "%%%%")
+		end
+
+		vim.wo[0][0].winbar =
+			" A: " .. l
+			.. "    B: " .. r
+			.. " %<%= Config Diff   Ctrl-f Find   x Swap   r Reload   q Close "
+
 	end
 
 	draw()
@@ -188,13 +260,17 @@ local function open(left, right)
 		return
 	end
 
+	bar()
+
 	local opts = { buffer = buf, }
 
 	vim.keymap.set("n", "r", draw, opts)
 
 	vim.keymap.set("n", "x", function()
-		left, right = right, left
+		a, b = b, a
+
 		draw()
+		bar()
 	end, opts)
 
 	vim.keymap.set("n", "q", "<cmd>close<CR>", opts)
@@ -212,42 +288,78 @@ local function open(left, right)
 	end, opts)
 end
 
--- Command entry point
-function M.run(args)
-	local items, err = profiles()
+-- interactive profile selection
+local function pick(label, choices, callback)
+	vim.ui.select(choices, {
+		prompt = label,
+
+		format_item = function(p)
+			return p.id .. "   " .. p.build_dir
+		end,
+	}, callback)
+end
+
+-- Standalone Command entry point
+function M.run(args, source)
+	if #args > 0 then
+		if #args ~= 2 then
+			return warn("Supply two profiles or paths")
+		end
+
+		local items
+
+		local function resolve(arg)
+			-- explicit paths need no workspace directory
+			if arg:match("^[/~.]") then
+				return file(arg)
+			end
+
+			local err
+
+			if not items then
+				items, err = profiles(source)
+			end
+
+			if not items then
+				return nil, err
+			end
+
+			for _, p in ipairs(items) do
+				if p.id == arg then
+					return profile(p)
+				end
+			end
+
+			return nil,
+				"Unknown profile: "
+				.. arg
+				.. " (use ./ for relative files)"
+		end
+
+		local a, err = resolve(args[1])
+
+		if not a then
+			return warn(err)
+		end
+
+		local b, why = resolve(args[2])
+
+		if not b then
+			return warn(why)
+		end
+
+		return open(a, b)
+	end
+
+	-- retaining the original interactive profile picker
+	local items, err = profiles(source)
 
 	if not items then
 		return warn(err)
 	end
 
-	-- explicit profile IDs
-	if #args > 0 then
-		local ids = {}
-
-		for _, p in ipairs(items) do
-			ids[p.id] = p
-		end
-
-		if #args ~= 2
-			or not ids[args[1]]
-			or not ids[args[2]]
-		then
-			return warn("Use :LinuxConfigDiff or :LinuxConfigDiff <id-A> <id-B>")
-		end
-
-		return open(ids[args[1]], ids[args[2]])
-
-	end
-
-	-- interactive profile selection
-	local function pick(label, choices, callback)
-		vim.ui.select(choices, {
-			prompt = label,
-
-			format_item = function(p)
-				return p.id .. "   " .. p.build_dir
-			end,
-		}, callback)
+	if #items < 2 then
+		return warn("Supply two profiles or a profile and a path")
 	end
 
 	pick("Reference profile (A)", items, function(a)
@@ -261,10 +373,60 @@ function M.run(args)
 
 		pick("Comparison profile (B)", rest, function(b)
 			if b then
-				open(a, b)
+				open(profile(a), profile(b))
 			end
 		end)
 	end)
+end
+
+-- contextual entrypoint from the Linux Inspector's Config page of the report
+function M.from_config(source, d)
+	if not d.build then
+		return M.run({}, source)
+	end
+
+	local items, err = profiles(source)
+
+	if not items then
+		return warn(err)
+	end
+
+	local a = profile({
+		id = d.profile,
+		build_dir = d.build,
+	})
+
+	local choices = vim.tbl_filter(function(p)
+		return p.id ~= d.profile
+	end, items)
+
+	choices[#choices + 1] = {
+		id = "External file or build directory",
+		build_dir = "",
+	}
+
+	pick(
+		"Compare " .. d.profile .. " against",
+		choices,
+		function(b)
+			if not b then
+				return
+			end
+
+			if b.build_dir ~= "" then
+				return open(a, profile(b))
+			end
+
+			vim.ui.input({
+				prompt = "Reference path: ",
+				completion = "file",
+			}, function(path)
+				if path and path ~= "" then
+					open(a, file(path))
+				end
+			end)
+		end
+	)
 end
 
 return M

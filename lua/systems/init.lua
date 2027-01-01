@@ -102,8 +102,15 @@ function M.setup()
 	vim.api.nvim_create_user_command(
 		"LinuxConfig",
 		function(opts)
-			local name = opts.args ~= "" and opts.args
-				or vim.fn.expand("<cword>"):match("^CONFIG_[%w_]+$")
+			local name = opts.args
+
+			if name == "" then
+				local ok, word = pcall(vim.fn.expand, "<cword>")
+
+				name = ok
+					and word:match("^CONFIG_[%w_]+$")
+					or nil
+			end
 
 			if name and not name:match("^CONFIG_[%w_]+$") then
 				return vim.notify(
@@ -127,7 +134,7 @@ function M.setup()
 		end,
 		{
 			nargs = "*",
-			desc = "Compare two Linux build profiles (their .configs)",
+			desc = "Compare two Linux build profiles , configurations or build directories",
 		}
 	)
 end

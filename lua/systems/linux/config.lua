@@ -2,12 +2,19 @@
 
 local M = {}
 
+-- resolve a configuration from an existing linux context
 function M.read(d)
 	if not d.build then
 		return nil, "Select a Linux build profile first."
 	end
 
-	local path = vim.fs.joinpath(d.build, ".config")
+	return M.read_path(
+		vim.fs.joinpath(d.build, ".config")
+	)
+end
+
+-- read an arbitrary kernel configuration file
+function M.read_path(path)
 	local st = vim.uv.fs_stat(path)
 
 	if not st or st.type ~= "file" then

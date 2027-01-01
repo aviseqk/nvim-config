@@ -166,6 +166,11 @@ function M.draw(buf, d, page, generated, warning, p, config, target)
 	elseif page == "C" then
 		heading("KERNEL CONFIGURATION")
 
+		line(
+			"    D compare configurations",
+			"Comment"
+		)
+
 		if not config then
 			line("    " .. warning, "DiagnosticWarn")
 		else
@@ -373,6 +378,8 @@ function M.draw(buf, d, page, generated, warning, p, config, target)
 		heading("NAVIGATION")
 
 		line("    C Config    y enabled    m module    n explicitly disabled")
+
+		line("    D Compare configurations from the Config page")
 
 		line("    P source and build revisions")
 

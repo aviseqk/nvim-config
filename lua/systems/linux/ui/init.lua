@@ -341,6 +341,22 @@ function M.open(initial, target)
 		})
 	end
 
+	-- compare current profile's kernel config with external config (a profile or external path, etc)
+	vim.keymap.set("n", "D", function()
+		if page ~= "C" then
+			return vim.notify("Open Config (C) first")
+		end
+
+		if not api.nvim_buf_is_valid(source) then
+			return vim.notify("Source closed")
+		end
+
+		require("systems.linux.compare").from_config(source, data)
+	end, {
+		buffer = buf,
+		desc = "Compare kernel configurations",
+	})
+
 	-- Fuzzy-search the current inspector page.
 	vim.keymap.set("n", "<C-f>", function()
 		local ok, builtin = pcall(
@@ -349,9 +365,7 @@ function M.open(initial, target)
 		)
 
 		if not ok then
-			return vim.notify(
-				"Use / to search this page"
-			)
+			return vim.notify("Use / to search this page")
 		end
 
 		builtin.current_buffer_fuzzy_find({
