@@ -13,11 +13,12 @@ local pages = {
 	{ "S", "Source" },
 	{ "B", "Build" },
 	{ "G", "Generated" },
+	{ "C", "Config" },
 	{ "P", "Revision" },
 	{ "?", "Help" },
 }
 
-function M.open()
+function M.open(initial, target)
 	local origin = api.nvim_get_current_win()
 	local source = api.nvim_get_current_buf()
 
@@ -70,6 +71,7 @@ function M.open()
 	local warning
 
 	local request = 0
+	local config
 
 	-- Switch or refresh an inspector page.
 	local function render(key, reset)
@@ -186,7 +188,21 @@ function M.open()
 
 		local first
 
-		links, first = renderer.draw(buf, data, page, generated, warning)
+		if page == "C" then
+			local note
+
+			config, note = require("systems.linux.config").read(data)
+
+			links, first = renderer.draw(buf, data, page, nil, note, nil, config, target)
+
+			if target or not config then
+				views.C = nil
+			end
+
+			target = nil
+		else
+			links, first = renderer.draw(buf, data, page, generated, warning)
+		end
 
 		-- Restore the page's previous cursor and scroll position.
 		vim.fn.winrestview(views[page] or {
@@ -206,9 +222,17 @@ function M.open()
 
 		-- Avoid acting on an outdated profile or file listing.
 		local changed = not vim.deep_equal(data, fresh)
-		local navigate = key == "G" or key == "P"
+		local navigate = key == "G"
+		    or key == "P"
+		    or key == "C"
 
 		if key == "r" or changed or navigate then
+			if page == "C" and not changed then
+				local old = links[vim.fn.line(".")]
+
+				target = old and old.name
+			end
+
 			data = fresh
 
 			render(
@@ -217,9 +241,7 @@ function M.open()
 			)
 
 			if key ~= "r" and not navigate then
-				vim.notify(
-					"Context changed. Select again."
-				)
+				vim.notify("Context changed. Select again.")
 			end
 
 			return
@@ -240,6 +262,34 @@ function M.open()
 		-- Binary inspection will be delegated to the ArtifactInspector later
 		if row.binary or row.state ~= "file" then
 			return vim.notify("Only available text files can be viewed")
+		end
+
+		if page == "C" then
+			local latest = require("systems.linux.config").read(data)
+
+			if not latest
+			    or not vim.deep_equal(latest.lines, config.lines)
+			then
+				target = row.name
+
+				render("C")
+
+				return vim.notify("Configuration changed. Select again.")
+			end
+
+			local view = base.buffer("linuxconfigview")
+
+			base.write(view, config.lines)
+
+			vim.cmd(key == "v" and "vsplit" or "split")
+
+			api.nvim_win_set_buf(0, view)
+
+			api.nvim_win_set_cursor(0, { row.lnum, 0, })
+
+			vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = view })
+
+			return
 		end
 
 		-- Generated files may disappear during a kernel rebuild.
@@ -270,7 +320,7 @@ function M.open()
 		vim.keymap.set("n", item[1], function()
 			local key = item[1]
 
-			if key == "G" or key == "P" then
+			if key == "G" or key == "P" or key == "C" then
 				action(key)
 			else
 				render(key)
@@ -323,7 +373,7 @@ function M.open()
 		buffer = buf,
 	})
 
-	render("H")
+	render(initial or "H")
 end
 
 return M

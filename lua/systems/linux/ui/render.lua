@@ -30,7 +30,7 @@ local summary = {
 	["Module.symvers"] = true,
 }
 
-function M.draw(buf, d, page, generated, warning, p)
+function M.draw(buf, d, page, generated, warning, p, config, target)
 	local lines = {}
 	local marks = {}
 	local links = {}
@@ -162,6 +162,54 @@ function M.draw(buf, d, page, generated, warning, p)
 		if d.build then
 			heading("BUILD OUTPUTS")
 		end
+
+	elseif page == "C" then
+		heading("KERNEL CONFIGURATION")
+
+		if not config then
+			line("    " .. warning, "DiagnosticWarn")
+		else
+			field("On disk", config.path)
+
+			local n = config.counts
+
+			line(
+				("    %d symbols    y %d    m %d    n %d    other %d")
+				:format(
+					#config.rows,
+					n.y, n.m, n.n, n.value
+				)
+			)
+
+			line(
+				"    Ctrl-f find    Enter/v view    y copy path    r reload",
+				"Comment"
+			)
+
+			if target and not config.by_name[target] then
+				line(
+					"    " .. target .. " absent from this .config",
+					"DiagnosticWarn"
+				)
+
+				first = #lines
+			end
+
+			line("")
+
+			for _, row in ipairs(config.rows) do
+				line(
+					("    %5d  %-44s  %s"):format(row.lnum, row.name, row.value)
+				)
+
+				links[#lines] = row
+
+				if not first or row.name == target then
+					first = #lines
+				end
+			end
+		end
+
 	elseif page == "P" then
 		heading("SOURCE CHECKOUT")
 
@@ -323,6 +371,8 @@ function M.draw(buf, d, page, generated, warning, p)
 		-- Help page.
 	elseif page == "?" then
 		heading("NAVIGATION")
+
+		line("    C Config    y enabled    m module    n explicitly disabled")
 
 		line("    P source and build revisions")
 

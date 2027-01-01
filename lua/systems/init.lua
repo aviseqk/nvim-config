@@ -97,6 +97,39 @@ function M.setup()
 			desc = "Inspect Linux source and selected build",
 		}
 	)
+
+	-- Linux Kernel in-editor Config inspection
+	vim.api.nvim_create_user_command(
+		"LinuxConfig",
+		function(opts)
+			local name = opts.args ~= "" and opts.args
+				or vim.fn.expand("<cword>"):match("^CONFIG_[%w_]+$")
+
+			if name and not name:match("^CONFIG_[%w_]+$") then
+				return vim.notify(
+					"Expected CONFIG_<symbol>", vim.log.levels.WARN
+				)
+			end
+
+			require("systems.linux.ui").open("C", name)
+		end,
+		{
+			nargs = "?",
+			desc = "Inspect selected kernel .config",
+		}
+	)
+
+	-- Linux Kernel in-editor Config Comparison inspection (separate window, independent of active profile)
+	vim.api.nvim_create_user_command(
+		"LinuxConfigDiff",
+		function(opts)
+			require("systems.linux.compare").run(opts.fargs)
+		end,
+		{
+			nargs = "*",
+			desc = "Compare two Linux build profiles (their .configs)",
+		}
+	)
 end
 
 return M
