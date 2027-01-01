@@ -94,6 +94,43 @@ function M.diff(a, b)
 	return rows
 end
 
+-- Derive a descriptive label for an external configuration
+-- Common build output directories provide useful path boundaries
+local function external_name(path, peer)
+	if vim.fs.basename(path) ~= ".config" then
+		return vim.fs.basename(path)
+	end
+
+	local function parts(p)
+		return vim.split(
+			vim.fs.dirname(p),
+			"/",
+			{
+				plain = true,
+				trimempty = true,
+			}
+		)
+	end
+
+	local a, b = parts(path), parts(peer)
+
+	if #a == 0 then
+		return "/"
+	end
+
+	local i = 1
+
+	while i < #a and a[i] == b[i] do
+		i = i + 1
+	end
+
+	return table.concat(
+		a,
+		"/",
+		math.max(i, #a - 3)
+	)
+end
+
 -- Normalize an external file or build directory
 local function file(path, id)
 	if path:sub(1, 2) == "~/" then
@@ -108,13 +145,9 @@ local function file(path, id)
 
 	local name = vim.fs.basename(path)
 
-	if name == ".config" then
-		name = vim.fs.basename(vim.fs.dirname(path))
-	end
-
 	return {
 		path = path,
-		label = id or name,
+		label = id,
 	}
 end
 
@@ -128,6 +161,9 @@ end
 
 -- launch a dedicated comparison session
 local function open(a, b)
+	a.label = a.label or external_name(a.path, b.path)
+	b.label = b.label or external_name(b.path, a.path)
+
 	local buf
 	local names = {}
 
@@ -206,52 +242,125 @@ local function open(a, b)
 		api.nvim_win_set_cursor(0, { pos, 0, })
 	end
 
+	local win
+
 	-- to persist A/B identities to remain visible when scrolling
+	-- preserving comparison identities while adapting to window width.
 	local function bar()
+		if not api.nvim_win_is_valid(win)
+		    or api.nvim_win_get_buf(win) ~= buf
+		then
+			return
+		end
+
 		local x, y = a.label, b.label
 
+		-- Disambiguate identical labels using their paths.
 		if x == y then
-			local left = vim.split(a.path, "/", { plain = true })
+			local left = vim.split(a.path, "/", {
+				plain = true,
+			})
 
-			local right = vim.split(b.path, "/", { plain = true })
+			local right = vim.split(b.path, "/", {
+				plain = true,
+			})
 
 			local i = 1
 
-			while left[i] == right[i] and left[i] do
+			while left[i] and left[i] == right[i] do
 				i = i + 1
 			end
 
-			x = left[i] .. "/" .. x
-			y = right[i] .. "/" .. y
+			x = left[i] .. "/…/" .. x
+			y = right[i] .. "/…/" .. y
 		end
 
-		local function short(s)
-			if vim.fn.strchars(s) > 20 then
-				if vim.fn.strchars(s) > 20 then
-					s = vim.fn.strcharpart(s, 0, 9)
-					.. "…"
-					.. vim.fn.strcharpart(
-						s,
-						vim.fn.strchars(s) - 10
-					)
-				end
+		local width = api.nvim_win_get_width(win)
+
+		local function cells(s)
+			return vim.fn.strdisplaywidth(s)
+		end
+
+		-- Preserve both ends of a long identity.
+		local function fit(s, budget)
+			if cells(s) <= budget then
+				return s
 			end
 
-			-- escape neovim statusline formatting characters
-			return (s:gsub("%%", "%%%%"))
+			local n = math.floor((budget - 1) / 2)
+			local size = vim.fn.strchars(s)
+
+			while n > 0 do
+				local text =
+				    vim.fn.strcharpart(s, 0, n)
+				    .. "…"
+				    .. vim.fn.strcharpart(s, size - n)
+
+				if cells(text) <= budget then
+					return text
+				end
+
+				n = n - 1
+			end
+
+			return "…"
 		end
 
-		local l, r = short(x), short(y)
+		-- Allocate available width between the two identities.
+		local room = math.max(8, width - 12)
+		local half = math.floor(room / 2)
 
-		if l == r then
-			l, r = x:gsub("%%", "%%%%"), y:gsub("%%", "%%%%")
+		local l = fit(
+			x,
+			room - math.min(half, cells(y))
+		)
+
+		local r = fit(
+			y,
+			room - math.min(half, cells(x))
+		)
+
+		-- Truncation may conceal the distinguishing component.
+		if l == r and x ~= y then
+			local i = 0
+
+			while vim.fn.strcharpart(x, i, 1)
+				== vim.fn.strcharpart(y, i, 1)
+			do
+				i = i + 1
+			end
+
+			l = fit(
+				"…" .. vim.fn.strcharpart(x, i),
+				half
+			)
+
+			r = fit(
+				"…" .. vim.fn.strcharpart(y, i),
+				half
+			)
 		end
 
-		vim.wo[0][0].winbar =
-			" A: " .. l
-			.. "    B: " .. r
-			.. " %<%= Config Diff   Ctrl-f Find   x Swap   r Reload   q Close "
+		local title =
+		    " A: " .. l
+		    .. "    B: " .. r
 
+		local help =
+		" Config Diff   Ctrl-f Find   x Swap   r Reload   q Close "
+
+		if cells(title .. help) >= width then
+			help = " x Swap   r Reload   q Close "
+		end
+
+		if cells(title .. help) >= width then
+			help = ""
+		end
+
+		-- Escape user-provided paths for winbar formatting.
+		vim.wo[win][0].winbar =
+		    title:gsub("%%", "%%%%")
+		    .. "%="
+		    .. help
 	end
 
 	draw()
@@ -260,7 +369,15 @@ local function open(a, b)
 		return
 	end
 
+	win = api.nvim_get_current_win()
+
 	bar()
+
+	api.nvim_create_autocmd("WinResized", {
+		buffer = buf,
+		callback = bar,
+		desc = "Refresh Linux configuration comparison identities",
+	})
 
 	local opts = { buffer = buf, }
 
@@ -331,9 +448,9 @@ function M.run(args, source)
 			end
 
 			return nil,
-				"Unknown profile: "
-				.. arg
-				.. " (use ./ for relative files)"
+			    "Unknown profile: "
+			    .. arg
+			    .. " (use ./ for relative files)"
 		end
 
 		local a, err = resolve(args[1])
