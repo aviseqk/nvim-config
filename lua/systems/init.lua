@@ -108,8 +108,8 @@ function M.setup()
 				local ok, word = pcall(vim.fn.expand, "<cword>")
 
 				name = ok
-					and word:match("^CONFIG_[%w_]+$")
-					or nil
+				    and word:match("^CONFIG_[%w_]+$")
+				    or nil
 			end
 
 			if name and not name:match("^CONFIG_[%w_]+$") then
@@ -137,6 +137,23 @@ function M.setup()
 			desc = "Compare two Linux build profiles , configurations or build directories",
 		}
 	)
+
+	-- Show selected build profile's config value at the cursor
+	vim.api.nvim_create_user_command(
+		"LinuxConfigPeek",
+		function(opts)
+			require("systems.linux.kconfig").peek(opts.args)
+		end,
+		{
+			nargs = "?",
+			desc = "Show selected build's config value at cursor",
+		}
+	)
+
+	vim.keymap.set("n", "<leader>lp", "<cmd>LinuxConfigPeek<CR>", {
+		silent = true,
+		desc = "Linux: Peek configuration value",
+	})
 
 	-- Kconfig and Kbuild based basic in-editor inspection
 	for _, cmd in ipairs({

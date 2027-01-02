@@ -187,7 +187,30 @@ function M.jump(root, symbol, make)
 	end
 end
 
--- resolve a symbol from a normal Linux source buffer
+-- resolve an explicitly supplied CONFIG_* name or symbol under the cursor
+local function symbol_at_cursor(arg)
+	if arg ~= "" then
+		return arg
+	end
+
+	local ok, word = pcall(vim.fn.expand, "<cword>")
+
+	if not ok or type(word) ~= "string" then
+		return ""
+	end
+
+	-- kconfig declarations and dependency expressions omit the `CONFIG_` prefix
+	if vim.fn.expand("%:t"):match("^Kconfig")
+		and word:match("^[A-Z0-9_][%w_]*$")
+		and not word:match("^CONFIG_")
+	then
+		return "CONFIG_" .. word
+	end
+
+	return word
+end
+
+-- navigate to Kconfig declaration or Kbuild reference
 function M.command(arg, make)
 	local d, err = require("systems.linux.context").collect(0)
 
@@ -195,20 +218,63 @@ function M.command(arg, make)
 		return warn(err)
 	end
 
-	if arg == "" then
-		local ok, word = pcall(vim.fn.expand, "<cword>")
+	M.jump(d.root, symbol_at_cursor(arg), make)
+end
 
-		arg = ok and word or ""
+-- display the selected build's configuration value (enabled, module or disabled) without leaving the current source window
+function M.peek(arg)
+	local name = symbol_at_cursor(arg or "")
 
-		-- Kconfig files use bare symbol names
-		if vim.fn.expand("%:t"):match("^Kconfig")
-			and arg:match("^[%w_]+$")
-		then
-			arg = "CONFIG_" .. arg
-		end
+	if not name:match("^CONFIG_[%w_]+$") then
+		return warn("Place the cursor over a Kconfig symbol or CONFIG_* name")
 	end
 
-	M.jump(d.root, arg, make)
+	local d, err = require("systems.linux.context").collect(0)
+
+	if not d then
+		return warn(err)
+	end
+
+	local c, why = require("systems.linux.config").read(d)
+
+	if not c then
+		return warn(why)
+	end
+
+	local row = c.by_name[name]
+
+	local labels = {
+		y = "enabled",
+		m = "module",
+		n = "disabled",
+	}
+
+	local value = "<absent>"
+	local path = vim.fn.fnamemodify(c.path, ":~")
+
+	if row then
+		local label = labels[row.value]
+
+		value = row.value
+			.. (label and " (" .. label .. ")" or "")
+
+		path = path .. ":" .. row.lnum
+	end
+
+	vim.lsp.util.open_floating_preview({
+		name .. " = " .. value,
+		"Profile: " .. d.profile,
+		path,
+	}, "plaintext", {
+		border = "rounded",
+		focusable = false,
+		max_width = 86,
+		max_height = 8,
+
+		close_events = {
+			"CursorMoved", "InsertEnter", "BufLeave", "WinLeave",
+		},
+	})
 end
 
 return M
