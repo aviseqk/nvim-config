@@ -18,6 +18,64 @@ local pages = {
 	{ "?", "Help" },
 }
 
+-- Keep the dedicated inspector tab free of synchronized file explorer windows without affecting source tabs.
+local function isolate_sidebar(win, buf)
+	local tab = api.nvim_get_current_tabpage()
+
+	local group = api.nvim_create_augroup(
+		"LinuxSidebar" .. buf,
+		{ clear = true }
+	)
+
+	local function prune()
+		if not api.nvim_win_is_valid(win)
+		    or api.nvim_win_get_buf(win) ~= buf
+		    or api.nvim_get_current_tabpage() ~= tab
+		then
+			return
+		end
+
+		for _, w in ipairs(api.nvim_tabpage_list_wins(tab)) do
+			if w ~= win and api.nvim_win_is_valid(w) then
+				local other = api.nvim_win_get_buf(w)
+				local ft = vim.bo[other].filetype
+
+				if ft == "NvimTree"
+				    and api.nvim_win_get_config(w).relative == ""
+				then
+					api.nvim_win_close(w, false)
+				end
+			end
+		end
+	end
+
+	-- Handle tab synchronization and subsequently
+	-- created file explorer windows.
+	api.nvim_create_autocmd({ "TabEnter", "WinNew" }, {
+		group = group,
+
+		callback = function()
+			if api.nvim_get_current_tabpage() == tab then
+				vim.schedule(prune)
+			end
+		end,
+	})
+
+	-- Remove the inspector's autocommands when it is destroyed.
+	api.nvim_create_autocmd("BufWipeout", {
+		group = group,
+		buffer = buf,
+		once = true,
+
+		callback = function()
+			api.nvim_del_augroup_by_id(group)
+		end,
+	})
+
+	-- Handle windows created while opening the inspector.
+	vim.schedule(prune)
+end
+
 function M.open(initial, target)
 	local origin = api.nvim_get_current_win()
 	local source = api.nvim_get_current_buf()
@@ -39,6 +97,8 @@ function M.open(initial, target)
 	api.nvim_win_set_buf(win, buf)
 
 	base.configure(win)
+
+	isolate_sidebar(win, buf)
 
 	-- remove an automatically synced explorer only from the newly created inspector tab
 	for _, w in ipairs(api.nvim_tabpage_list_wins(0)) do
@@ -340,6 +400,30 @@ function M.open(initial, target)
 			buffer = buf,
 		})
 	end
+
+	-- Kconfig and Kbuild related in-editor search with either config value provided or under cursor
+	for _, key in ipairs({
+		"K", "M",
+	}) do
+		vim.keymap.set("n", key, function()
+			local row = links[vim.fn.line(".")]
+
+			if page ~= "C" or not row then
+				return vim.notify(
+					"Choose a Config row"
+				)
+			end
+
+			require("systems.linux.kconfig").jump(
+				data.root,
+				row.name,
+				key == "M"
+			)
+		end, {
+			buffer = buf,
+		})
+	end
+
 
 	-- compare current profile's kernel config with external config (a profile or external path, etc)
 	vim.keymap.set("n", "D", function()

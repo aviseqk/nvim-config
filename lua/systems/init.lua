@@ -137,6 +137,26 @@ function M.setup()
 			desc = "Compare two Linux build profiles , configurations or build directories",
 		}
 	)
+
+	-- Kconfig and Kbuild based basic in-editor inspection
+	for _, cmd in ipairs({
+		"LinuxKconfig",
+		"LinuxKbuild",
+	}) do
+		vim.api.nvim_create_user_command(
+			cmd,
+			function(opts)
+				require("systems.linux.kconfig").command(
+					opts.args,
+					cmd == "LinuxKbuild"
+				)
+			end,
+			{
+				nargs = "?",
+				desc = "Find " .. cmd .. " entries in current source",
+			}
+		)
+	end
 end
 
 return M

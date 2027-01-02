@@ -167,7 +167,7 @@ function M.draw(buf, d, page, generated, warning, p, config, target)
 		heading("KERNEL CONFIGURATION")
 
 		line(
-			"    D compare configurations",
+			"    D compare configurations    K definition    M build references    (current source)",
 			"Comment"
 		)
 
@@ -196,6 +196,12 @@ function M.draw(buf, d, page, generated, warning, p, config, target)
 					"    " .. target .. " absent from this .config",
 					"DiagnosticWarn"
 				)
+
+				links[#lines] = {
+					name = target,
+					state = "missing",
+					path = config.path,
+				}
 
 				first = #lines
 			end
@@ -380,6 +386,10 @@ function M.draw(buf, d, page, generated, warning, p, config, target)
 		line("    C Config    y enabled    m module    n explicitly disabled")
 
 		line("    D Compare configurations from the Config page")
+
+		line("    K Find Kconfig definitions from Config")
+
+		line("    M Find Makefile and Kbuild references from Config")
 
 		line("    P source and build revisions")
 
