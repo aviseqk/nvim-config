@@ -1,6 +1,29 @@
 -- mason/mason-lspconfig/nvim-lspconfig
 
--- Language servers managed by Mason
+-- clangd executable selection.
+--
+-- Supported choices:
+--   "system"                 development system's default installation (ArchLinux's in this case)
+--   "mason"                  Mason installation
+--   "/absolute/path/clangd"  Custom installation
+--
+-- NVIM_CLANGD overrides the default for this Neovim session.
+
+local choice = vim.env.NVIM_CLANGD or "system"
+
+local clangd = ({
+	system = "/usr/bin/clangd",
+
+	mason = vim.fs.joinpath(
+		vim.fn.stdpath("data"),
+		"mason",
+		"bin",
+		"clangd"
+	),
+})[choice] or choice
+
+
+-- Language servers configured by Neovim
 local servers = {
 	"clangd",
 	"lua_ls",
@@ -16,7 +39,7 @@ local capabilities = require("cmp_nvim_lsp").default_capabilities()
 local server_opts = {
 	clangd = {
 		cmd = {
-			"clangd",
+			clangd,
 			"--log=error",
 
 			"--header-insertion=never",
@@ -82,11 +105,31 @@ end
 -- Install build-aware clangd activation before mason-lspconfig enables the configured servers
 require("systems.clangd").setup()
 
--- Install and enable the configured servers
+-- Mason manages clangd only when explicitly selected.
+-- All other configured language servers retain their existing Mason installation and activation behaviour.
+local mason_servers = vim.tbl_filter(function(name)
+	return name ~= "clangd" or choice == "mason"
+end, servers)
+
 require("mason-lspconfig").setup({
-	ensure_installed = servers,
-	automatic_enable = servers,
+	ensure_installed = mason_servers,
+	automatic_enable = mason_servers,
 })
+
+-- System and custom clangd installations are enabled independently of Mason.
+if choice ~= "mason" then
+	if clangd:sub(1, 1) == "/"
+	    and vim.fn.executable(clangd) == 1
+	then
+		vim.lsp.enable("clangd")
+	else
+		vim.notify(
+			"clangd disabled. Check NVIM_CLANGD or lua/config/lsp.lua: "
+			.. vim.inspect(choice),
+			vim.log.levels.ERROR
+		)
+	end
+end
 
 -- Buffer-local LSP mappings
 local lsp_attach_group = vim.api.nvim_create_augroup(
