@@ -221,6 +221,24 @@ function M.inspect()
 	})
 end
 
+-- Notify interested subsystems after a successful change to the persisted build profile.
+local function profile_changed(workspace, project)
+	vim.api.nvim_exec_autocmds("User", {
+		pattern = "SystemsProfileChanged",
+		modeline = false,
+
+		data = {
+			workspace = {
+				root = workspace.root,
+			},
+
+			project = {
+				id = project.id,
+			},
+		},
+	})
+end
+
 -- Select through a native picker, or directly by profile ID.
 function M.select_current(id)
 	local ctx, err = current()
@@ -270,6 +288,8 @@ function M.select_current(id)
 			.. "/"
 			.. selected.id
 		)
+
+		profile_changed(workspace, ctx.project)
 	end
 
 	if id then
@@ -324,6 +344,8 @@ function M.reset_current()
 	end
 
 	vim.notify("Cleared saved build profile for " .. ctx.project.id)
+
+	profile_changed(ctx.workspace, ctx.project)
 end
 
 return M

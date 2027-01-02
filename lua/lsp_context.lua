@@ -75,7 +75,7 @@ function M.inspect()
         if client.name == "clangd" and filename ~= "" then
             lines[#lines + 1] = ""
             lines[#lines + 1] =
-                "Clangd configuration and database candidates:"
+            "Clangd configuration and database candidates:"
 
             local found = false
 
@@ -103,7 +103,7 @@ function M.inspect()
 
             if not found then
                 lines[#lines + 1] =
-                    "  No candidates found in ancestor directories."
+                "  No candidates found in ancestor directories."
             end
 
             local config_home = vim.env.XDG_CONFIG_HOME
@@ -125,9 +125,9 @@ function M.inspect()
 
             lines[#lines + 1] = ""
             lines[#lines + 1] =
-                "These are filesystem candidates, not confirmed active files."
+            "These are filesystem candidates, not confirmed active files."
             lines[#lines + 1] =
-                "Run :ClangdCheck from the source buffer for deeper inspection."
+            "Run :ClangdCheck from the source buffer for deeper inspection."
         end
 
         lines[#lines + 1] = ""
@@ -137,7 +137,11 @@ function M.inspect()
 end
 
 -- Reproduce clangd's compilation context for the saved source file.
-function M.clangd_check()
+function M.clangd_check(opts)
+    local ctx = require("systems.context").resolve(0)
+
+    local profile = ctx and ctx.active_profile
+
     local filename = vim.api.nvim_buf_get_name(0)
 
     local clients = vim.lsp.get_clients({
@@ -213,24 +217,35 @@ function M.clangd_check()
                 "File: " .. filename,
                 "Exit code: " .. result.code,
                 "",
-                "Command:",
             }
 
-            vim.list_extend(lines, args)
-
-            lines[#lines + 1] = ""
-            lines[#lines + 1] = "CLANGD OUTPUT"
-            lines[#lines + 1] = ""
-
             local output =
-                (result.stderr or "") ..
-                "\n" ..
-                (result.stdout or "")
+                (result.stderr or "")
+                .. "\n"
+                .. (result.stdout or "")
 
-            vim.list_extend(
-                lines,
-                vim.split(output, "\n", { plain = true })
-            )
+            local summary = require("systems.compilation").summary(profile, output)
+
+            vim.list_extend(lines, summary)
+
+            -- preserve access to the complete verbose output.
+            if opts and opts.bang then
+
+                lines[#lines + 1] = ""
+                lines[#lines + 1] = "COMMAND"
+                lines[#lines + 1] = ""
+
+                vim.list_extend(lines, args)
+
+                lines[#lines + 1] = ""
+                lines[#lines + 1] = "CLANGD OUTPUT"
+                lines[#lines + 1] = ""
+
+                vim.list_extend(
+                    lines,
+                    vim.split(output, "\n", { plain = true })
+                )
+            end
 
             show_report(lines)
         end)
@@ -254,7 +269,8 @@ function M.setup()
         "ClangdCheck",
         M.clangd_check,
         {
-            desc = "Inspect clangd effective compilation context",
+            bang = true,
+            desc = "Inspect clangd effective compilation context (! for full log)",
         }
     )
 end

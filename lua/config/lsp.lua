@@ -21,7 +21,7 @@ local server_opts = {
 
 			"--header-insertion=never",
 			"--completion-style=detailed",
-			"--function-arg-placeholders",
+			"--function-arg-placeholders=true",
 			"--rename-file-limit=0",
 			"--background-index",
 			"--background-index-priority=normal",
@@ -78,6 +78,9 @@ for _, server_name in ipairs(servers) do
 
 	vim.lsp.config(server_name, opts)
 end
+
+-- Install build-aware clangd activation before mason-lspconfig enables the configured servers
+require("systems.clangd").setup()
 
 -- Install and enable the configured servers
 require("mason-lspconfig").setup({
